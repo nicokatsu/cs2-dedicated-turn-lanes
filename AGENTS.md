@@ -1,4 +1,4 @@
-# Pocket Turn Lanes
+# Dedicated Turn Lanes
 
 Build the backend from the repository root with `dotnet build .\PocketTurnLanes.sln -c Release`. Build the frontend from `PocketTurnLanes/UI` with `npm run build`. The game and its modding toolchain must be installed for the backend build.
 
