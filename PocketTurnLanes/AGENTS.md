@@ -7,3 +7,7 @@
 Use **Dedicated Turn Lanes** in player-facing text and **dedicated turn lane segments** for the generated road sections. Keep `PocketTurnLanes` in internal project paths and namespaces. `Mod.BindingGroup` supplies the backend UI group.
 
 Reusable topology, lane-count and Traffic detection helpers live under [Tool](Tool/AGENTS.md). The system owns live ECS reads, queued definitions and the order of operations.
+
+## Diagnostics
+
+Use the Colossal mod logger at `Info` with `SetShowsErrorsInUI(false)`. Inspect the mod-specific file in `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II\Logs` first. For crashes, startup failures or Unity exceptions also inspect `Player.log`.
