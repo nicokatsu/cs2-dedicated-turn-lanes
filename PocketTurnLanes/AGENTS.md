@@ -8,6 +8,8 @@ Use **Dedicated Turn Lanes** in player-facing text and **dedicated turn lane seg
 
 Reusable topology, lane-count and Traffic detection helpers live under [Tool](Tool/AGENTS.md). The system owns live ECS reads, queued definitions and the order of operations.
 
+Register Options and load settings before Traffic detection. `EnableDiagnosticLogging` defaults to false. Use the essential, diagnostic and exception logging wrappers for feature state, candidate/skip detail and caught exceptions respectively. Include the affected node or edge and the reason for a failed branch. Localize Options via embedded JSON in `L10N/lang`. [Options UI](https://cs2.paradoxwikis.com/Options_UI).
+
 ## Diagnostics
 
 Use the Colossal mod logger at `Info` with `SetShowsErrorsInUI(false)`. Inspect the mod-specific file in `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II\Logs` first. For crashes, startup failures or Unity exceptions also inspect `Player.log`.
