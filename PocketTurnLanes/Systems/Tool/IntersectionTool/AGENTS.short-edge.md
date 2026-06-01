@@ -6,6 +6,8 @@ After ordinary split planning fails, check whether the far road node connects ex
 
 When the continuation already has the opposite target layout, require a multi-road far intersection and less usable length than two reserved pockets. Merge in the continuation's orientation, keep its upgrades, split the usable interval in half and replace only the current intersection's half. Keep preview and post-merge orientations distinct. For different-prefab replacement-only, preserve the far node and continuation.
 
+Capture the far intersection's full Traffic override snapshot before a balanced merge. Carry it through retries and replacement verification so repair can restore the far intersection first.
+
 Before applying a balanced retry, wait for the matching temp split node and the minimum apply delay. Accept a guarded position fallback only for the expected or null original with matching curve position and distance. Clear the definitions if the node fails to materialize within the wait limit.
 
 ## Hover geometry

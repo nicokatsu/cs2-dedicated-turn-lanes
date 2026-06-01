@@ -7,3 +7,7 @@ Map N incoming lanes to N+1 pocket lanes, preserving through travel and branchin
 Prepare each supported direction independently. Standard reverse travel uses N-to-N straight mappings. When a direction is unsupported, preserve its existing connections and unsafe state. Avoid treating preservation-only entries as newly generated road mappings.
 
 Balanced repair can branch in both directions. A short-edge transition restores reverse travel from its pre-apply snapshot. Remap lane rank and lateral position in a consistent travel-direction frame.
+
+## Preservation
+
+Balanced construction captures all far-node overrides before mutation. Remap old continuation endpoints to the generated outer edge and retain the other edges, methods, unsafe state and Traffic maps.
