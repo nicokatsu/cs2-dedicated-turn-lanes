@@ -1,0 +1,3 @@
+# Center-intersection repair
+
+Classify the current pocket approach before changing its Traffic buffer. Mirror big and small turns for left-hand traffic. Skip ambiguous endpoints or movement patterns. Write at the source-lane boundary and preserve U-turns, Track layers, independent non-road methods and prior unsafe flags.
