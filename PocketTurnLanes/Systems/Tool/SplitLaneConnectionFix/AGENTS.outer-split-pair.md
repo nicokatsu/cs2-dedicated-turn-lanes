@@ -8,6 +8,8 @@ Prepare each supported direction independently. Standard reverse travel uses N-t
 
 Balanced repair can branch in both directions. A short-edge transition restores reverse travel from its pre-apply snapshot. Remap lane rank and lateral position in a consistent travel-direction frame.
 
+Use the captured far-node snapshot to identify the reverse extra lane on a balanced repair. If snapshot evidence and geometric fallback cannot distinguish the lane, skip that direction.
+
 ## Preservation
 
 Balanced construction captures all far-node overrides before mutation. Remap old continuation endpoints to the generated outer edge and retain the other edges, methods, unsafe state and Traffic maps.
