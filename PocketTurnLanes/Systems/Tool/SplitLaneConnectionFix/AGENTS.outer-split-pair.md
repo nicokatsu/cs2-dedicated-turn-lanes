@@ -11,3 +11,5 @@ Balanced repair can branch in both directions. A short-edge transition restores 
 ## Preservation
 
 Balanced construction captures all far-node overrides before mutation. Remap old continuation endpoints to the generated outer edge and retain the other edges, methods, unsafe state and Traffic maps.
+
+Capture outer preservation before road preparation. Merge supported road directions, skipped-direction preservation and U-turn suppression into one logical plan. Audit per source before the single outer write. Remove same-edge U-turns on the split pair while preserving unrelated overrides.
