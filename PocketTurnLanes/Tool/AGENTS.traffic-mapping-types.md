@@ -1,3 +1,5 @@
 # Traffic mapping values
 
 `LaneMapping` connects a source and target lane with optional Traffic maps and preservation flags. Source and target keys identify edge and lane index. Use connection keys to compare planned and generated connector pairs.
+
+`TrafficMappingPlan` collects the logical write and `TrafficPlanAuditStats` records its per-source decisions. Mutate ECS buffers only after the owning system finishes validation.
