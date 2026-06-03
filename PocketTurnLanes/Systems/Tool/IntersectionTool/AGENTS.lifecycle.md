@@ -8,6 +8,8 @@ Disable vanilla validation and node reduction while the tool is active and resto
 
 Synchronize raycast and display underground mode with the vanilla tool so the standard toggle and shortcuts select the correct network layer.
 
+Clean queued definitions on tool exit, then restore vanilla systems and clear hover/overlay state. Destruction completes the tracked job and relies on world disposal for remaining definitions. Creating a new tool output command buffer during destruction is unsafe.
+
 ## Hover
 
 Derive turn demand from center connector allocation. Group each incoming source lane by movement and concrete target edge. Skip simple bends and approaches where every turn already has an exclusive lane. Counts alone cannot establish demand.
