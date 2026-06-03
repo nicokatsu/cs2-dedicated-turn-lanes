@@ -2,7 +2,7 @@
 
 ## Initialization
 
-`Mod.OnLoad` creates the vanilla net tool and the custom tool, overlay and binding systems. The intersection tool runs in `ToolUpdate` and the binding system in `UIUpdate`.
+`Mod.OnLoad` sequences settings and logging, executable asset diagnostics, Traffic detection and static repair state, system creation, then update registration. Keep initialization ahead of consumers. The intersection tool runs in `ToolUpdate` and its UI bindings in `UIUpdate`.
 
 Use **Dedicated Turn Lanes** in player-facing text and **dedicated turn lane segments** for the generated road sections. Keep `PocketTurnLanes` in internal project paths and namespaces. `Mod.BindingGroup` supplies the backend UI group.
 
