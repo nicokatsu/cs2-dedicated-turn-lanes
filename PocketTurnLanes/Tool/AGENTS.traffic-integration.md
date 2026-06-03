@@ -7,3 +7,5 @@ Match the Traffic mod ID/name, published dependency 80095, exact assembly name o
 If detection during load is inconclusive, register guarded repair and retry runtime lookup briefly. Skip pending work with the exact missing type or defaults if it remains unavailable.
 
 `TrafficIntegration` supplies detection and runtime type lookup. `SplitLaneConnectionRepairSystemRegistration` owns ECS update ordering. Keep the detected status available to Options.
+
+Report the reflection operation, missing member, external assembly and version on compatibility failure. Preserve failure context across the guarded fallback path.
