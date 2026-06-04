@@ -7,3 +7,7 @@
 Match endpoints with `EdgeLane.m_EdgeDelta`, lane prefab flags, non-master runtime lanes, `SubLane.m_PathMethods` and Traffic's lateral composition test. Runtime parking-side flags can occur on valid motor lanes. [Traffic lane generation](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Systems/Traffic_LaneSystem.cs) · [lane-connector writes](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Tools/LaneConnectorToolSystem.ApplyLaneConnectionsActionJob.cs) · [connection methods](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Systems/Helpers/ConnectionUtils.cs).
 
 Use `TrafficApi` for reflected component/buffer access, including generic method parameters. Keep runtime caching, world ownership and error handling in the system.
+
+## Migration and validation
+
+Traffic 0.2.12.1 can leave first-load migration pending while its query is empty. On an eligible empty center node, create an empty `ModifiedLaneConnections` buffer with `ModifiedConnections` and wait for migration to consume it before persistent writes. A fixed frame delay cannot prove migration ran. [System registration](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Mod.cs) · [migration](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Systems/Serialization/TrafficDataMigrationSystem.cs).
