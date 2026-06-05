@@ -12,4 +12,6 @@ Clean queued definitions on tool exit, then restore vanilla systems and clear ho
 
 ## Hover
 
+For intersection selection count connected road edges and exclude roundabouts. Keep the stricter multi-road test for fallbacks that require more than two roads.
+
 Derive turn demand from center connector allocation. Group each incoming source lane by movement and concrete target edge. Skip simple bends and approaches where every turn already has an exclusive lane. Counts alone cannot establish demand.
