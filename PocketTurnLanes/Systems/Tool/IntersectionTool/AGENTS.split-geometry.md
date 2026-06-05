@@ -8,4 +8,4 @@ Measure the drivable lane envelope, add 16 m, clamp to 24–40 m and round up to
 
 Keep grid alignment, minimum distance, curve conversion and target planning in `SplitGeometryMath`. The system reads live node and edge geometry, resolves intersection margins and schedules definitions.
 
-For a late half-pocket, split halfway between near and far intersection margins without grid rounding. Require the minimum pocket and a safe curve position. Recompute against the generated edge after a merge.
+Balanced and late-half planning share `TryCalculateHalfSplitTargetPlan`. Compute half of the interval between intersection margins without grid rounding and require minimum pocket length and safe curve position. Systems own the multi-road endpoint checks, live margins and post-merge recomputation.
