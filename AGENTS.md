@@ -1,8 +1,12 @@
 # Dedicated Turn Lanes
 
-Build the backend from the repository root with `dotnet build .\PocketTurnLanes.sln -c Release`. Build the frontend from `PocketTurnLanes/UI` with `npm run build`. The game and its modding toolchain must be installed for the backend build.
+## Build and navigate
 
-Start with [backend notes](PocketTurnLanes/AGENTS.md), [tool systems](PocketTurnLanes/Systems/Tool/AGENTS.md), [overlay](PocketTurnLanes/Systems/Overlay/AGENTS.md), [bindings](PocketTurnLanes/Systems/UI/AGENTS.md), or [frontend](PocketTurnLanes/UI/AGENTS.md). Leave game launch and in-game checks to the user.
+From the repository root, build with `dotnet build .\PocketTurnLanes.sln -c Release /p:ModChannel=Dev`. Use `Dev` on `dev`, `Alpha` for tester builds and `Stable` on `master`. The default channel is Stable. A normal build deploys the selected channel to the local Mods directory and removes the other local channels. Keep `CleanOtherModChannels=true` for normal use.
+
+From `PocketTurnLanes/UI` run `npm run build`, `npm run build:alpha` or `npm run build:dev` for the corresponding frontend. Let the user launch the game and perform in-game checks.
+
+Start with [backend lifecycle](PocketTurnLanes/AGENTS.md), [architecture](PocketTurnLanes/AGENTS.architecture.md), [tool systems](PocketTurnLanes/Systems/Tool/AGENTS.md), [domain helpers](PocketTurnLanes/Tool/AGENTS.md), [overlay](PocketTurnLanes/Systems/Overlay/AGENTS.md), [UI bindings](PocketTurnLanes/Systems/UI/AGENTS.md) or [frontend](PocketTurnLanes/UI/AGENTS.md).
 
 Use Chinese for ordinary collaboration and the audience's language for public copy. Use `rg` to search and `apply_patch` for manual edits. Preserve unrelated changes.
 
