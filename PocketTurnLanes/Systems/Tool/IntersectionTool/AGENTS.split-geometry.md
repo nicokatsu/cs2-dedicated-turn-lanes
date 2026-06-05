@@ -7,3 +7,5 @@ Anchor a zero-length construction course on the existing edge at the chosen curv
 Measure the drivable lane envelope, add 16 m, clamp to 24–40 m and round up to the 8 m pocket grid. Fallbacks are prefab width, runtime edge width and finally 32 m when width is unavailable. Keep the pocket and split grids independent. After applying the safe range, require at least 8 m of usable pocket with the configured tolerances.
 
 Keep grid alignment, minimum distance, curve conversion and target planning in `SplitGeometryMath`. The system reads live node and edge geometry, resolves intersection margins and schedules definitions.
+
+For a late half-pocket, split halfway between near and far intersection margins without grid rounding. Require the minimum pocket and a safe curve position. Recompute against the generated edge after a merge.
