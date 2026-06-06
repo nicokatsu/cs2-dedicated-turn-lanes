@@ -4,7 +4,7 @@
 
 Validate a split against a live temporary node on the source edge, with the expected curve position and replacement flag. Exclude deleted/cancelled candidates. After construction, find the pocket by intersection, source or target prefab, split position and expected length. Edge identity can survive a split.
 
-When the initial pocket exceeds 24 m, its first retry can request a compact 24 m pocket without the normal forward-progress requirement. Subsequent retries grow in fixed steps inside the safe range.
+Retry from the current requested pocket in 8 m steps, up to 64 m and eight attempts. Require at least 2 m of forward progress. If the safe range is saturated, try an eligible short-edge fallback and discard the candidate when required split checks and fallbacks are exhausted.
 
 ## Display and click
 
