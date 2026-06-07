@@ -18,6 +18,8 @@ Register Options and load settings before Traffic detection. `EnableDiagnosticLo
 
 Use the Colossal mod logger at `Info` with `SetShowsErrorsInUI(false)`. Inspect the mod-specific file in `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II\Logs` first. For crashes, startup failures or Unity exceptions also inspect `Player.log`.
 
+Keep successful per-entity work bounded and sampled. Preserve version/configuration, registration, exceptional paths and stack traces even when detailed diagnostics are disabled. Manually test a cross intersection with diagnostics enabled to follow demand, preview, apply and Traffic repair through the same channel log.
+
 ## Build and compatibility
 
 Before an Alpha update, inspect `ModChannel`, `ModId` and `PublishConfigurationPath` with `dotnet msbuild PocketTurnLanes/PocketTurnLanes.csproj -p:PublishProfile=PublishNewVersionAlpha -getProperty:ModChannel,ModId,PublishConfigurationPath`. Run the same profile with `-t:ValidatePublishChannelConfiguration` to check the tooling without publishing.
