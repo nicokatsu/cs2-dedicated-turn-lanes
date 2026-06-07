@@ -11,3 +11,9 @@ Start with [backend lifecycle](PocketTurnLanes/AGENTS.md), [architecture](Pocket
 Use Chinese for ordinary collaboration and the audience's language for public copy. Use `rg` to search and `apply_patch` for manual edits. Preserve unrelated changes.
 
 Keep agent notes in Git beside the feature they describe. Use repo-relative paths, environment variables and clean public source links. Update the nearest note when changing a decision rule or workflow. Keep machine configuration, private checkout locations and identifying diagnostic samples outside the repository.
+
+## Releases
+
+Publishing requires an explicit request for the intended channel and action. Verify the publish profile resolves the intended mod ID, assembly and configuration before upload. Stable uses the unsuffixed profiles and Alpha uses the `Alpha` suffix. Update an existing Alpha with `PublishNewVersionAlpha`. See [toolchain documentation](https://cs2.paradoxwikis.com/Modding_Toolchain) (revision 6258).
+
+For modding references, [Cities2-MCP](https://github.com/mayor-modder/Cities2-MCP/tree/7a5ca2fa2549d6c9a6245158b64f6f26e8219c50) is an optional source (v0.1.9). Check game APIs against the target game version.
