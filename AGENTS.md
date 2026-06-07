@@ -17,3 +17,5 @@ Keep agent notes in Git beside the feature they describe. Use repo-relative path
 Publishing requires an explicit request for the intended channel and action. Verify the publish profile resolves the intended mod ID, assembly and configuration before upload. Stable uses the unsuffixed profiles and Alpha uses the `Alpha` suffix. Update an existing Alpha with `PublishNewVersionAlpha`. See [toolchain documentation](https://cs2.paradoxwikis.com/Modding_Toolchain) (revision 6258).
 
 For modding references, [Cities2-MCP](https://github.com/mayor-modder/Cities2-MCP/tree/7a5ca2fa2549d6c9a6245158b64f6f26e8219c50) is an optional source (v0.1.9). Check game APIs against the target game version.
+
+Use the previous same-channel Git tag to review the changes included in `PublishConfiguration.*.xml`'s `ChangeLog`. After publishing, commit the released configuration and assets and push an annotated channel/version tag such as `alpha-v0.1.1`.
