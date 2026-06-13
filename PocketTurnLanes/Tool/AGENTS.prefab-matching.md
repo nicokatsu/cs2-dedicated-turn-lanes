@@ -8,6 +8,8 @@ Match source width within tolerance. Exclude bridges and candidates with marked 
 
 Exclude highways using `RoadFlags.UseHighwayRules` on both source and target. Include the reason and prefab scan counts in diagnostics. A zero-sized scan points to the query itself.
 
+Skip locked non-source candidates via `UnlockSystem.IsLocked`. An existing source remains eligible as a self-candidate. Verify resulting lane counts when replacing a generated road with its own prefab.
+
 ## Transport and upgrades
 
 Preserve directional tram layout using independent tracks, PT+tram lanes and embedded/upgraded tracks. A bus-only lane cannot satisfy a tram requirement. Use placed composition for upgraded roads and test available composition masks. PT layout and lateral offsets affect scoring after orientation. Read effective lane flags and Road Builder transport group options when generated prefab flags omit these semantics.
