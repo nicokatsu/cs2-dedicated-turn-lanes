@@ -17,3 +17,7 @@ Preserve directional tram layout using independent tracks, PT+tram lanes and emb
 Skip discarded Road Builder prefabs and consult `Config.IsInPlayset()` for generated candidates. A failed reflection read is unknown visibility. Preserve the fallback and report the failing member. [Playset rules](https://github.com/JadHajjar/RoadBuilder-CSII/blob/b9fbd0f84400b43e0cfc405c1ace0cdf73502521/RoadBuilder/Utilities/NetworkConfigExtensionsUtil.cs#L14-L21) · [generation](https://github.com/JadHajjar/RoadBuilder-CSII/blob/b9fbd0f84400b43e0cfc405c1ace0cdf73502521/RoadBuilder/Utilities/NetworkPrefabGenerationUtil.cs#L574-L604) · [serialization](https://github.com/JadHajjar/RoadBuilder-CSII/blob/b9fbd0f84400b43e0cfc405c1ace0cdf73502521/RoadBuilder/Systems/RoadBuilderSerializeSystem.cs#L52-L63) · [save filtering](https://github.com/JadHajjar/RoadBuilder-CSII/blob/b9fbd0f84400b43e0cfc405c1ace0cdf73502521/RoadBuilder/Utilities/LocalSaveUtil.cs#L44-L48).
 
 Keep upgrade-mask evaluation in `ReplacementRoadUpgradeMatcher`. Try calculated section profiles and raw geometry composition, compare directional counts and offsets, and propagate the matched upgrades through replacement.
+
+## Saved rules and access
+
+The custom rule store maps source prefab names to preferred targets. The UI lists compatible targets from the same matching rules used by construction.

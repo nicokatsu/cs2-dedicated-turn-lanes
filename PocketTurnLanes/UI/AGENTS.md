@@ -7,3 +7,9 @@ The TypeScript entry point is `src/index.tsx`. Use CS2 components and the game's
 Match the frontend bundle to the installed backend channel. Webpack emits the selected channel's manifest. Use the selected channel's build or watch script when inspecting a running UI.
 
 Road services lists the tool through the backend prefab. Webpack packages its icon. Keep this entry in the vanilla category so the frontend does not need to intercept the asset grid.
+
+Use `npm run dev` for live Dev-channel UI updates after installing the matching backend. For a one-off check use `npm run build:dev`.
+
+## Road asset editor
+
+Register the custom road match panel on the `Game` extension point while the tool is active. Use the official draggable `Panel`, `PanelSectionRow`, dropdowns, checkboxes and selected-info theme. Centralize internal module addresses in `src/vanilla-ui.ts`. Reserve the title-bar button for close and keep rule controls in the body. Use layout CSS only for draggable and scroll bounds. [Unified Icon Library](https://github.com/algernon-A/UnifiedIconLibrary) · [published icon library](https://mods.paradoxplaza.com/mods/74417/Windows).
