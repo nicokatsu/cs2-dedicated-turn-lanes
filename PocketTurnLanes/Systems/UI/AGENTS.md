@@ -8,4 +8,6 @@ Queue toggles on the intersection tool and consume them in tool update so defini
 
 Register the tool-entry prefab on game preload in `UIAssetCategoryPrefab:RoadsServices`. A `UIObject` gives it an icon and priority. `IntersectionToolSystem.TrySetPrefab` handles vanilla prefab-tool activation. [Anarchy prefab registration](https://github.com/yenyang/Anarchy/blob/a6311e898d20a775368668b234aaa32f06e3e1eb/Anarchy/ExtendedRoadUpgrades/UpgradesManager.cs) · [tool UI integration](https://github.com/yenyang/Anarchy/blob/a6311e898d20a775368668b234aaa32f06e3e1eb/Anarchy/Systems/AnarchyComponentsTool/AnarchyComponentsToolUISystem.cs).
 
-The editor reads `CustomRoadAssetMatchState`, searches source and target prefabs, and sets or deletes a rule through call bindings. Validate target lists in the backend matcher.
+Searches and edits are grouped by source and feature mask. Preserve compatibility with saved rules as the editor evolves.
+
+Publish `CustomRoadAssetMatchState` and expose source selection, source/target search, set and delete calls. Target eligibility depends on the source feature mask. Refresh saved rules when enabling the tool. Preserve the set binding's positional order of source, target, then mask.

@@ -20,4 +20,4 @@ Keep upgrade-mask evaluation in `ReplacementRoadUpgradeMatcher`. Try calculated 
 
 ## Saved rules and access
 
-The custom rule store maps source prefab names to preferred targets. The UI lists compatible targets from the same matching rules used by construction.
+Saved rules use a composite source feature key. Load legacy source-only dictionaries as generic rules.
