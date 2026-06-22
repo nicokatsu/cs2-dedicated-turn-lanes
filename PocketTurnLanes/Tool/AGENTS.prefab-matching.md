@@ -20,4 +20,6 @@ Keep upgrade-mask evaluation in `ReplacementRoadUpgradeMatcher`. Try calculated 
 
 ## Saved rules and access
 
-Saved rules use a composite source feature key. Load legacy source-only dictionaries as generic rules.
+Resolve source contexts from runtime or default profiles as appropriate. A synthesized transport capability is not evidence of an applied upgrade.
+
+Use the same matcher for custom target lists, saved rule validation and construction. Saved v2 rules key on source prefab and source feature mask. Read legacy source-only entries as generic fallbacks. Canonicalize mandatory default-profile tram/PT bits, keep the existing specific rule on collision and treat asymmetric reverse as a separate context. Exclude a side with zero incoming lanes.

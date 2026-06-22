@@ -15,3 +15,5 @@ Use `npm run dev` for live Dev-channel UI updates after installing the matching 
 Register the custom road match panel on the `Game` extension point while the tool is active. Use the official draggable `Panel`, `PanelSectionRow`, dropdowns, checkboxes and selected-info theme. Centralize internal module addresses in `src/vanilla-ui.ts`. Reserve the title-bar button for close and keep rule controls in the body. Use layout CSS only for draggable and scroll bounds. [Unified Icon Library](https://github.com/algernon-A/UnifiedIconLibrary) · [published icon library](https://mods.paradoxplaza.com/mods/74417/Windows).
 
 The editor distinguishes tram, public transport and reverse rule contexts. Use official checkbox controls with descriptive tooltips. The matching backend determines which targets are available.
+
+Use native `DoubleTramTrack.svg` and `DoublePublicTransportLane.svg` icons and the [UIL colored Reset icon](https://github.com/algernon-A/UnifiedIconLibrary/blob/master/Icons/Colored/Reset.svg) for reverse. Use the game's checkbox theme and keep labels accessible via tooltips.
