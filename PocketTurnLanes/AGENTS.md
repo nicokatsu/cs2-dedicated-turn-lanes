@@ -23,3 +23,5 @@ Keep successful per-entity work bounded and sampled. Preserve version/configurat
 ## Build and compatibility
 
 Before an Alpha update, inspect `ModChannel`, `ModId` and `PublishConfigurationPath` with `dotnet msbuild PocketTurnLanes/PocketTurnLanes.csproj -p:PublishProfile=PublishNewVersionAlpha -getProperty:ModChannel,ModId,PublishConfigurationPath`. Run the same profile with `-t:ValidatePublishChannelConfiguration` to check the tooling without publishing.
+
+The Alpha v0.2.1 release targets the 1.6 game series. Check the channel's publish configuration when testing a released package. [Game 1.6 release notes](https://store.steampowered.com/news/app/949230/view/699893179027031259) · [1.6 patch history](https://cs2.paradoxwikis.com/Patch_1.6.X).
