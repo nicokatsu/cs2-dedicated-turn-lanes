@@ -50,40 +50,30 @@ namespace PocketTurnLanes.Systems.UI
             m_IntersectionToolSystem.RequestToggleTool();
         }
 
-        private string SearchCustomRoadAssetSources(string query)
+        private CustomRoadAssetMatchQueries Matches => m_IntersectionToolSystem.CustomRoadAssetMatches;
+
+        private string SearchCustomRoadAssetSources(string query) =>
+            RefreshAfterQuery(Matches.SearchCustomRoadAssetSourcesJson(query));
+
+        private string SelectCustomRoadAssetSource(string sourcePrefabName, string sourceFeatureMask) =>
+            RefreshAfterQuery(Matches.SelectCustomRoadAssetSourceJson(sourcePrefabName, sourceFeatureMask));
+
+        private string SearchCustomRoadAssetTargets(string sourcePrefabName, string query, string sourceFeatureMask) =>
+            RefreshAfterQuery(Matches.SearchCustomRoadAssetTargetsJson(sourcePrefabName, query, sourceFeatureMask));
+
+        // Queries may clean invalid rules. Mutations already return the complete updated state.
+        private string RefreshAfterQuery(string result)
         {
-            string result = m_IntersectionToolSystem.SearchCustomRoadAssetSourcesJson(query);
             RefreshCustomRoadAssetMatchStateBinding();
             return result;
         }
 
-        private string SelectCustomRoadAssetSource(string sourcePrefabName, string sourceFeatureMask)
-        {
-            string result = m_IntersectionToolSystem.SelectCustomRoadAssetSourceJson(sourcePrefabName, sourceFeatureMask);
-            RefreshCustomRoadAssetMatchStateBinding();
-            return result;
-        }
+        private string SetCustomRoadAssetMatch(string sourcePrefabName, string targetPrefabName, string sourceFeatureMask) =>
+            UpdateCustomRoadAssetMatchStateBinding(
+                Matches.SetCustomRoadAssetMatchJson(sourcePrefabName, sourceFeatureMask, targetPrefabName));
 
-        private string SearchCustomRoadAssetTargets(string sourcePrefabName, string query, string sourceFeatureMask)
-        {
-            string result = m_IntersectionToolSystem.SearchCustomRoadAssetTargetsJson(sourcePrefabName, query, sourceFeatureMask);
-            RefreshCustomRoadAssetMatchStateBinding();
-            return result;
-        }
-
-        private string SetCustomRoadAssetMatch(string sourcePrefabName, string targetPrefabName, string sourceFeatureMask)
-        {
-            string result = m_IntersectionToolSystem.SetCustomRoadAssetMatchJson(sourcePrefabName, sourceFeatureMask, targetPrefabName);
-            UpdateCustomRoadAssetMatchStateBinding(result);
-            return result;
-        }
-
-        private string DeleteCustomRoadAssetMatch(string sourcePrefabName, string sourceFeatureMask)
-        {
-            string result = m_IntersectionToolSystem.DeleteCustomRoadAssetMatchJson(sourcePrefabName, sourceFeatureMask);
-            UpdateCustomRoadAssetMatchStateBinding(result);
-            return result;
-        }
+        private string DeleteCustomRoadAssetMatch(string sourcePrefabName, string sourceFeatureMask) =>
+            UpdateCustomRoadAssetMatchStateBinding(Matches.DeleteCustomRoadAssetMatchJson(sourcePrefabName, sourceFeatureMask));
 
         private void SyncToolEnabledBinding()
         {
@@ -122,18 +112,18 @@ namespace PocketTurnLanes.Systems.UI
                 return;
             }
 
-            UpdateCustomRoadAssetMatchStateBinding(m_IntersectionToolSystem.GetCustomRoadAssetMatchStateJson());
+            UpdateCustomRoadAssetMatchStateBinding(Matches.GetCustomRoadAssetMatchStateJson());
         }
 
-        private void UpdateCustomRoadAssetMatchStateBinding(string stateJson)
+        private string UpdateCustomRoadAssetMatchStateBinding(string stateJson)
         {
-            if (m_CustomRoadAssetMatchStateBinding == null ||
-                m_CustomRoadAssetMatchStateBinding.value == stateJson)
+            if (m_CustomRoadAssetMatchStateBinding != null &&
+                m_CustomRoadAssetMatchStateBinding.value != stateJson)
             {
-                return;
+                m_CustomRoadAssetMatchStateBinding.Update(stateJson);
             }
 
-            m_CustomRoadAssetMatchStateBinding.Update(stateJson);
+            return stateJson;
         }
     }
 }

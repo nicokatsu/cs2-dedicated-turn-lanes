@@ -4,9 +4,15 @@ using PocketTurnLanes.Tool.PrefabMatching;
 
 namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 {
-    public partial class IntersectionToolSystem
+    internal sealed class CustomRoadAssetMatchQueries
     {
         private const int MaxCustomRoadAssetDropdownOptions = 0;
+        private readonly ReplacementPrefabMatcher m_ReplacementPrefabMatcher;
+
+        internal CustomRoadAssetMatchQueries(ReplacementPrefabMatcher matcher)
+        {
+            m_ReplacementPrefabMatcher = matcher;
+        }
 
         internal string GetCustomRoadAssetMatchStateJson()
         {
@@ -28,86 +34,72 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 
         internal string SelectCustomRoadAssetSourceJson(string sourcePrefabName, string sourceFeatureMask)
         {
-            int cleaned = CleanInvalidCustomRoadAssetMatches("source-select");
-            List<RoadAssetPrefabOption> targets = new List<RoadAssetPrefabOption>();
-            RoadAssetPrefabOption sourceOption = default;
-            string detail = "matcher-unavailable";
-            bool success = false;
-            if (!CustomRoadAssetSourceFeatureUtility.TryParse(sourceFeatureMask, out CustomRoadAssetSourceFeatures sourceFeatures))
-            {
-                detail = $"invalid-source-features {sourceFeatureMask}";
-            }
-            else
-            {
-                success = m_ReplacementPrefabMatcher != null &&
-                          m_ReplacementPrefabMatcher.TryGetCompatibleTargetOptions(
-                              sourcePrefabName,
-                              sourceFeatures,
-                              string.Empty,
-                              targets,
-                              MaxCustomRoadAssetDropdownOptions,
-                              out sourceOption,
-                              out detail);
-            }
-
-            if (!success)
-            {
-                sourceOption = default;
-                detail = string.IsNullOrEmpty(detail)
-                    ? "matcher-unavailable"
-                    : detail;
-            }
-
-            Mod.LogDiagnostic($"[CustomRoadAssetMatch] Source select sourcePrefab={sourcePrefabName} sourceFeatures={sourceFeatureMask} success={success} source={CustomRoadAssetMatchJson.FormatRoadAssetOption(sourceOption)} targets={targets.Count} cleaned={cleaned} detail={detail} targetSample={CustomRoadAssetMatchJson.FormatRoadAssetOptionSample(targets)}.");
-            return CustomRoadAssetMatchJson.BuildSourceSelection(
-                sourcePrefabName,
-                success,
-                sourceOption,
-                targets,
-                cleaned,
-                detail);
+            return BuildTargetOptionsJson(sourcePrefabName, sourceFeatureMask, string.Empty, selectingSource: true);
         }
 
         internal string SearchCustomRoadAssetTargetsJson(string sourcePrefabName, string query, string sourceFeatureMask)
         {
-            int cleaned = CleanInvalidCustomRoadAssetMatches("target-search");
+            return BuildTargetOptionsJson(sourcePrefabName, sourceFeatureMask, query, selectingSource: false);
+        }
+
+        private string BuildTargetOptionsJson(
+            string sourcePrefabName, string sourceFeatureMask, string query, bool selectingSource)
+        {
+            int cleaned = CleanInvalidCustomRoadAssetMatches(selectingSource ? "source-select" : "target-search");
             List<RoadAssetPrefabOption> targets = new List<RoadAssetPrefabOption>();
-            RoadAssetPrefabOption sourceOption = default;
-            string detail = "matcher-unavailable";
-            bool success = false;
-            if (!CustomRoadAssetSourceFeatureUtility.TryParse(sourceFeatureMask, out CustomRoadAssetSourceFeatures sourceFeatures))
+            bool success = TryGetCustomRoadAssetTargetOptions(
+                sourcePrefabName, sourceFeatureMask, query, targets,
+                out RoadAssetPrefabOption sourceOption, out string detail);
+            if (selectingSource)
             {
-                detail = $"invalid-source-features {sourceFeatureMask}";
+                Mod.LogDiagnostic($"[CustomRoadAssetMatch] Source select sourcePrefab={sourcePrefabName} sourceFeatures={sourceFeatureMask} success={success} source={CustomRoadAssetMatchJson.FormatRoadAssetOption(sourceOption)} targets={targets.Count} cleaned={cleaned} detail={detail} targetSample={CustomRoadAssetMatchJson.FormatRoadAssetOptionSample(targets)}.");
             }
             else
             {
-                success = m_ReplacementPrefabMatcher != null &&
-                          m_ReplacementPrefabMatcher.TryGetCompatibleTargetOptions(
-                              sourcePrefabName,
-                              sourceFeatures,
-                              query,
-                              targets,
-                              MaxCustomRoadAssetDropdownOptions,
-                              out sourceOption,
-                              out detail);
+                Mod.LogDiagnostic($"[CustomRoadAssetMatch] Target search sourcePrefab={sourcePrefabName} query=\"{query ?? string.Empty}\" sourceFeatures={sourceFeatureMask} success={success} source={CustomRoadAssetMatchJson.FormatRoadAssetOption(sourceOption)} targets={targets.Count} cleaned={cleaned} detail={detail} targetSample={CustomRoadAssetMatchJson.FormatRoadAssetOptionSample(targets)}.");
             }
 
-            if (!success)
-            {
-                sourceOption = default;
-                detail = string.IsNullOrEmpty(detail)
-                    ? "matcher-unavailable"
-                    : detail;
-            }
-
-            Mod.LogDiagnostic($"[CustomRoadAssetMatch] Target search sourcePrefab={sourcePrefabName} query=\"{query ?? string.Empty}\" sourceFeatures={sourceFeatureMask} success={success} source={CustomRoadAssetMatchJson.FormatRoadAssetOption(sourceOption)} targets={targets.Count} cleaned={cleaned} detail={detail} targetSample={CustomRoadAssetMatchJson.FormatRoadAssetOptionSample(targets)}.");
             return CustomRoadAssetMatchJson.BuildSourceSelection(
-                sourcePrefabName,
-                success,
-                sourceOption,
-                targets,
-                cleaned,
-                detail);
+                sourcePrefabName, success, sourceOption, targets, cleaned, detail);
+        }
+
+        private bool TryGetCustomRoadAssetTargetOptions(
+            string sourcePrefabName,
+            string sourceFeatureMask,
+            string query,
+            List<RoadAssetPrefabOption> targets,
+            out RoadAssetPrefabOption sourceOption,
+            out string detail)
+        {
+            sourceOption = default;
+            detail = "matcher-unavailable";
+            if (!CustomRoadAssetSourceFeatureUtility.TryParse(
+                    sourceFeatureMask,
+                    out CustomRoadAssetSourceFeatures sourceFeatures))
+            {
+                detail = $"invalid-source-features {sourceFeatureMask}";
+                return false;
+            }
+
+            bool success = m_ReplacementPrefabMatcher != null &&
+                           m_ReplacementPrefabMatcher.TryGetCompatibleTargetOptions(
+                               sourcePrefabName,
+                               sourceFeatures,
+                               query,
+                               targets,
+                               MaxCustomRoadAssetDropdownOptions,
+                               out sourceOption,
+                               out detail);
+            if (success)
+            {
+                return true;
+            }
+
+            sourceOption = default;
+            detail = string.IsNullOrEmpty(detail)
+                ? "matcher-unavailable"
+                : detail;
+            return false;
         }
 
         internal string SetCustomRoadAssetMatchJson(

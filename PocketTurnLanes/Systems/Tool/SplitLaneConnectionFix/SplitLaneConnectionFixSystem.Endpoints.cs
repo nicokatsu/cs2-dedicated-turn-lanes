@@ -196,7 +196,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     LaneIndex = pathNode.GetLaneIndex() & 0xff,
                     OppositeLaneIndex = oppositePathNode.GetLaneIndex() & 0xff,
                     PathNode = pathNode,
-                    OppositePathNode = oppositePathNode,
                     Position = curve.m_Bezier.a,
                     LanePosition = compositionLane.m_Position,
                     TravelDirection = travelDirection,

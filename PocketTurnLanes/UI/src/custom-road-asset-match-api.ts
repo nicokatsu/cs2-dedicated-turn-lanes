@@ -1,4 +1,4 @@
-import { bindValue, call } from "cs2/api";
+import { bindValue, call, trigger } from "cs2/api";
 import type {
     MatchState,
     OptionListResponse,
@@ -9,6 +9,14 @@ import { parseJson, sortRoadAssetOptions } from "./custom-road-asset-match-model
 
 export const toolEnabledBinding = bindValue<boolean>(__MOD_ID__, "ToolEnabled", false);
 export const customRoadAssetMatchStateBinding = bindValue<string>(__MOD_ID__, "CustomRoadAssetMatchState", "{}");
+
+export function toggleTool(): void {
+    trigger(__MOD_ID__, "ToggleTool");
+}
+
+export function parseMatchState(responseJson: string): MatchState {
+    return parseJson<MatchState>(responseJson, { rules: [] });
+}
 
 export async function searchCustomRoadAssetSources(): Promise<RoadAssetOption[]> {
     const responseJson = await call<string>(__MOD_ID__, "SearchCustomRoadAssetSources", "");
@@ -26,7 +34,7 @@ export async function selectCustomRoadAssetSource(
         source.prefabName,
         String(sourceFeatureMask)
     );
-    return parseJson<SourceSelectionResponse>(responseJson, { targets: [] });
+    return parseSourceSelectionResponse(responseJson);
 }
 
 export async function searchCustomRoadAssetTargets(
@@ -40,8 +48,7 @@ export async function searchCustomRoadAssetTargets(
         "",
         String(sourceFeatureMask)
     );
-    const response = parseJson<SourceSelectionResponse>(responseJson, { targets: [] });
-    return sortRoadAssetOptions(response.targets ?? []);
+    return parseSourceSelectionResponse(responseJson).targets ?? [];
 }
 
 export async function setCustomRoadAssetMatch(
@@ -56,7 +63,7 @@ export async function setCustomRoadAssetMatch(
         target.prefabName,
         String(sourceFeatureMask)
     );
-    return parseJson<MatchState>(responseJson, { rules: [] });
+    return parseMatchState(responseJson);
 }
 
 export async function deleteCustomRoadAssetMatch(
@@ -69,5 +76,13 @@ export async function deleteCustomRoadAssetMatch(
         source.prefabName,
         String(sourceFeatureMask)
     );
-    return parseJson<MatchState>(responseJson, { rules: [] });
+    return parseMatchState(responseJson);
+}
+
+function parseSourceSelectionResponse(responseJson: string): SourceSelectionResponse {
+    const response = parseJson<SourceSelectionResponse>(responseJson, { targets: [] });
+    return {
+        ...response,
+        targets: sortRoadAssetOptions(response.targets ?? []),
+    };
 }

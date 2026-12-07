@@ -22,53 +22,17 @@ namespace PocketTurnLanes.Diagnostics
 
         public static void LogDiagnostic(string message)
         {
-            if (!TryPrepareDiagnosticLog(message, out string preparedMessage, out string suppressedSummary))
+            if (!DiagnosticLoggingEnabled)
             {
                 return;
             }
 
-            if (!string.IsNullOrEmpty(suppressedSummary))
-            {
-                Mod.log.Info(suppressedSummary);
-            }
-
-            Mod.log.Info(preparedMessage);
-        }
-
-        public static void LogDiagnostic(Exception exception, string message)
-        {
-            if (!TryPrepareDiagnosticLog(message, out string preparedMessage, out string suppressedSummary))
-            {
-                return;
-            }
-
-            if (!string.IsNullOrEmpty(suppressedSummary))
-            {
-                Mod.log.Info(suppressedSummary);
-            }
-
-            Mod.log.Info(exception, preparedMessage);
+            Mod.log.Info(PrepareDiagnosticMessage(message));
         }
 
         public static void LogException(Exception exception, string message)
         {
             Mod.log.Info(exception, $"[ERROR] {message}");
-        }
-
-        private static bool TryPrepareDiagnosticLog(
-            string message,
-            out string preparedMessage,
-            out string suppressedSummary)
-        {
-            preparedMessage = null;
-            suppressedSummary = null;
-            if (!DiagnosticLoggingEnabled)
-            {
-                return false;
-            }
-
-            preparedMessage = PrepareDiagnosticMessage(message);
-            return TryEnterDiagnosticRateLimit(preparedMessage.Length, out suppressedSummary);
         }
 
         private static string PrepareDiagnosticMessage(string message)
@@ -92,10 +56,5 @@ namespace PocketTurnLanes.Diagnostics
                 .Replace("\r", " | ");
         }
 
-        private static bool TryEnterDiagnosticRateLimit(int diagnosticCharacters, out string suppressedSummary)
-        {
-            suppressedSummary = null;
-            return true;
-        }
     }
 }

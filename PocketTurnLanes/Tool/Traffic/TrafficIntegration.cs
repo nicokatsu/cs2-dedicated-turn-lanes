@@ -20,11 +20,6 @@ namespace PocketTurnLanes.Tool.Traffic
             "Traffic.Components.LaneConnections.ModifiedLaneConnections"
         };
 
-        public static bool IsTrafficModEnabled()
-        {
-            return DetectTrafficMod().DetectedOnLoad;
-        }
-
         public static TrafficIntegrationStatus DetectTrafficMod()
         {
             TryGetEnabledMods(out string[] enabledMods, out string enabledModsError);

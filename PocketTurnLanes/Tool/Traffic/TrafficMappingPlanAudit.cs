@@ -116,13 +116,6 @@ namespace PocketTurnLanes.Tool.Traffic
             return stats;
         }
 
-        public static string FormatStats(TrafficPlanAuditStats stats)
-        {
-            string policy = string.IsNullOrEmpty(stats.Policy) ? "notRun" : stats.Policy;
-            string sourceDecisions = string.IsNullOrEmpty(stats.SourceDecisions) ? "<none>" : stats.SourceDecisions;
-            return $"policy={policy} initialSources={stats.InitialSources} finalSources={stats.FinalSources} roadSources={stats.RoadSources} preservationSources={stats.PreservationSources} roadConnections={stats.RoadConnections} preservationConnections={stats.PreservationConnections} preservedUturn={stats.PreservedUturnConnections} suppressedUturn={stats.SuppressedUturnConnections} emptyOverrideSources={stats.EmptyOverrideSources} removedEmptySources={stats.RemovedEmptySources} skippedSources={stats.SkippedSources} unsafeConnections={stats.UnsafeConnections} trackConnections={stats.TrackConnections} uturnSourcesCovered={stats.UturnSourcesCoveredByPlan} uturnEmptyOverrides={stats.UturnSourcesCoveredByEmptyOverride} uturnDirectCleanupFallback={stats.UturnSourcesLeftForDirectCleanup} runtimeNonUturnSuppressionSkipped={stats.RuntimeNonUturnSuppressionSkipped} sourceDecisions=({sourceDecisions})";
-        }
-
         private static int SuppressTrafficPlanUturnMappings(
             Dictionary<TargetLaneKey, LaneMapping> byTarget)
         {

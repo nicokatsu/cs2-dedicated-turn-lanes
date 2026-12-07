@@ -9,3 +9,5 @@ Preflight all prepared road directions before any direct rebuild. Require endpoi
 Leave runtime same-edge U-turn connectors in place. Removing them directly during a second apply can cause a native crash. Use a readable Traffic snapshot for cleanup-only suppression. When no snapshot exists, leave the source unchanged and log `noTrafficSnapshotRuntimeFallbackDisabled`. Direct reconstruction remains limited to eligible road connectors.
 
 Load-validate copied snapshot entries before persisting cleanup-only overrides. Retain unrelated source keys. Report skipped, preserved, suppressed and empty-source counts so partial validation can be distinguished from an intentionally empty result.
+
+`TrafficRebuildValidator` borrows the current direction's filtered connector list. Complete preflight before the system reuses that scratch list.

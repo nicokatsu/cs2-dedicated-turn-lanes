@@ -11,3 +11,5 @@ Register the tool-entry prefab on game preload in `UIAssetCategoryPrefab:RoadsSe
 Searches and edits are grouped by source and feature mask. Preserve compatibility with saved rules as the editor evolves.
 
 Publish `CustomRoadAssetMatchState` and expose source selection, source/target search, set and delete calls. Target eligibility depends on the source feature mask. Refresh saved rules when enabling the tool. Preserve the set binding's positional order of source, target, then mask.
+
+Use the tool's per-world `CustomRoadAssetMatchQueries`. Searches return refreshed state after cleanup. Set and delete publish the state returned by the mutation.

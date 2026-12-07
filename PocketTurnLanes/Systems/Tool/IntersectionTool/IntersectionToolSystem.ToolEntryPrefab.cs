@@ -20,25 +20,19 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            QueuePendingToolCommand(PendingToolCommand.Enable, "tool entry prefab selected");
+            QueuePendingToolCommand(IntersectionToolLifecycle.PendingToolCommand.Enable, "tool entry prefab selected");
             Mod.LogEssential($"[ToolEntryPrefab] Selected tool entry prefab={prefab?.GetPrefabID()} isEnabled={IsToolEnabled} activeTool={m_ToolSystem?.activeTool?.toolID ?? "<null>"}.");
             return true;
         }
 
         public override PrefabBase GetPrefab()
         {
-            if (!IsToolEntrySelectionActive())
+            if (!m_Lifecycle.IsEntrySelected)
             {
                 return null;
             }
 
             return m_ToolEntryPrefabSystem?.GetToolEntryPrefab();
-        }
-
-        private bool IsToolEntrySelectionActive()
-        {
-            return IsToolEnabled ||
-                   m_PendingToolCommandState.Command == PendingToolCommand.Enable;
         }
     }
 }

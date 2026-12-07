@@ -271,7 +271,7 @@ namespace PocketTurnLanes.Tool.Traffic
                 }
             }
 
-            detail = $"sourceRun={FormatSourceRun(sourceRun)} direction={direction}";
+            detail = $"sourceRun={TrafficRepairDiagnosticFormat.FormatCenterSourceRun(sourceRun)} direction={direction}";
             return true;
         }
 
@@ -297,7 +297,7 @@ namespace PocketTurnLanes.Tool.Traffic
                 }
             }
 
-            detail = $"sourceRun={FormatSourceRun(sourceRun)}";
+            detail = $"sourceRun={TrafficRepairDiagnosticFormat.FormatCenterSourceRun(sourceRun)}";
             return true;
         }
 
@@ -312,7 +312,7 @@ namespace PocketTurnLanes.Tool.Traffic
                 CenterLaneMovementSummary lane = smallStraight[i];
                 if (!ContainsSummary(sourceRun, lane))
                 {
-                    detail = $"lane={lane.SourceEndpoint.LaneIndex} sourceRun={FormatSourceRun(sourceRun)}";
+                    detail = $"lane={lane.SourceEndpoint.LaneIndex} sourceRun={TrafficRepairDiagnosticFormat.FormatCenterSourceRun(sourceRun)}";
                     return false;
                 }
             }
@@ -352,23 +352,6 @@ namespace PocketTurnLanes.Tool.Traffic
             CenterLaneMovementSummary candidate)
         {
             return FindSummaryOrder(summaries, candidate) >= 0;
-        }
-
-        private static string FormatSourceRun(IReadOnlyList<CenterLaneMovementSummary> sourceRun)
-        {
-            if (sourceRun == null || sourceRun.Count == 0)
-            {
-                return "<none>";
-            }
-
-            List<string> lanes = new List<string>(sourceRun.Count);
-            for (int i = 0; i < sourceRun.Count; i++)
-            {
-                CenterLaneMovementSummary summary = sourceRun[i];
-                lanes.Add($"{summary.SourceEndpoint.LaneIndex}@{i}:small={summary.SmallTurn.Count},straight={summary.Straight.Count},big={summary.BigTurn.Count},other={summary.Other.Count}");
-            }
-
-            return string.Join("|", lanes);
         }
 
         private static string GetUnsupportedPatternReason(

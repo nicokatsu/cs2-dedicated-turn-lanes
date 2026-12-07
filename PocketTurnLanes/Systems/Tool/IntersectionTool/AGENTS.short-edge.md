@@ -15,3 +15,5 @@ Before applying a balanced retry, wait for the matching temp split node and the 
 ## Hover geometry
 
 Hits on a short-edge preview can maintain hover only within the original intersection's expanded node bounds. Use the distance fallback if node geometry is unavailable.
+
+In a mixed preview resolve the temporary short edge and queue its definitions with the ordinary replacements in the same tool frame. A short-only preview can use the live short edge. Diagnose misses by endpoints, prefab and length.

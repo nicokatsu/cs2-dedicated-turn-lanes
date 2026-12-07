@@ -175,7 +175,6 @@ namespace PocketTurnLanes.Tool.Traffic
     {
         public Entity LaneEntity;
         public int SourceLaneIndex;
-        public int TargetListIndex;
         public int TargetLaneIndex;
         public Entity TargetEdge;
         public TurnDirection Turn;

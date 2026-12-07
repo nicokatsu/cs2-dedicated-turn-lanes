@@ -57,11 +57,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 TargetUpgrade = prefabMatch.TargetUpgrade,
                 CurvePosition = splitPlan.CurvePosition,
                 HitPosition = splitPlan.Request.HitPosition,
-                TargetDistance = splitPlan.TargetDistance,
                 TargetPocketLength = splitPlan.TargetPocketLength,
                 SplitDistance = splitPlan.SplitDistance,
-                IntersectionDistance = splitPlan.IntersectionDistance,
-                PocketDistance = splitPlan.PocketDistance,
                 OriginalForwardLanes = prefabMatch.OriginalCounts.Forward,
                 OriginalBackwardLanes = prefabMatch.OriginalCounts.Backward,
                 TargetForwardLanes = prefabMatch.TargetCounts.Forward,
@@ -78,11 +75,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
         {
             candidate.CurvePosition = splitPlan.CurvePosition;
             candidate.HitPosition = splitPlan.Request.HitPosition;
-            candidate.TargetDistance = splitPlan.TargetDistance;
             candidate.TargetPocketLength = splitPlan.TargetPocketLength;
             candidate.SplitDistance = splitPlan.SplitDistance;
-            candidate.IntersectionDistance = splitPlan.IntersectionDistance;
-            candidate.PocketDistance = splitPlan.PocketDistance;
             candidate.GeometryMode = splitPlan.GeometryMode;
             candidate.LateHalfFallbackAttempted |= splitPlan.GeometryMode == SplitGeometryMode.LateHalfPocket;
             if (splitPlan.GeometryMode == SplitGeometryMode.LateHalfPocket)
@@ -115,11 +109,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 TargetUpgrade = candidate.TargetUpgrade,
                 CurvePosition = splitPlan.CurvePosition,
                 HitPosition = splitPlan.Request.HitPosition,
-                TargetDistance = splitPlan.TargetDistance,
                 TargetPocketLength = splitPlan.TargetPocketLength,
                 SplitDistance = splitPlan.SplitDistance,
-                IntersectionDistance = splitPlan.IntersectionDistance,
-                PocketDistance = splitPlan.PocketDistance,
                 OriginalForwardLanes = candidate.OriginalForwardLanes,
                 OriginalBackwardLanes = candidate.OriginalBackwardLanes,
                 TargetForwardLanes = candidate.TargetForwardLanes,
@@ -148,7 +139,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 InvertTarget = candidate.InvertTarget,
                 HasTargetUpgrade = candidate.HasTargetUpgrade,
                 TargetUpgrade = candidate.TargetUpgrade,
-                HitPosition = candidate.HitPosition,
                 OriginalForwardLanes = candidate.OriginalForwardLanes,
                 OriginalBackwardLanes = candidate.OriginalBackwardLanes,
                 TargetForwardLanes = candidate.TargetForwardLanes,
@@ -177,7 +167,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 InvertTarget = candidate.InvertTarget,
                 HasTargetUpgrade = candidate.HasTargetUpgrade,
                 TargetUpgrade = candidate.TargetUpgrade,
-                HitPosition = candidate.ExpectedHitPosition,
                 OriginalForwardLanes = candidate.OriginalForwardLanes,
                 OriginalBackwardLanes = candidate.OriginalBackwardLanes,
                 TargetForwardLanes = candidate.TargetForwardLanes,

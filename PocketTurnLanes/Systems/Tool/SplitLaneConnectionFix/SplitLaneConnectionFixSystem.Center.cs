@@ -218,7 +218,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     hasTargetEndpoint));
             }
 
-            string sourceClass = FormatCenterSourceMovementSummaries(summaries);
+            string sourceClass = TrafficRepairDiagnosticFormat.FormatCenterSourceMovementSummaries(summaries);
             if (relevantEndpointMisses > 0)
             {
                 AddCenterApproachSkip(plan, sourceEdge, $"endpointMissing count={relevantEndpointMisses}", approachConnectors, sourceClass);
@@ -415,41 +415,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             string extraEvidence = sourceEdge == request.PocketEdge
                 ? $"pocketExtraCenterLane={pocketExtraCenterLane}"
                 : "extraEvidence=legacyOffScopeRuntimePatternOnly";
-            plan.Diagnostics.Add($"centerRewritePlanned sourceEdge={FormatEntity(sourceEdge)} mode={rewriteMode} smallLane={smallLane.SourceEndpoint.LaneIndex} bigLane={bigLane.SourceEndpoint.LaneIndex} {extraEvidence} bigTurn={plan.BigTurn} smallTurn={plan.SmallTurn} sourceRun={FormatCenterSourceRun(pattern.SourceRun)} straightRewrites={FormatCenterStraightRewrites(straightRewrites)} clearedMiddleSmallTurn={smallTurnsClearedFromStraightLane} shift=({shiftDetail}) sourceClass=({sourceClass}) connections={connectionCount} straightSafe={straightMappingsWritten} straightUnsafeCleared={straightUnsafeCleared} roadBicycle={roadBicycleConnections} runtimePreserved={preservationStats.Connections} preservedUturn={preservationStats.UturnConnections} preservedNonRoad={preservationStats.NonRoadConnections} preservedUnsafe={preservationStats.UnsafeConnections} preservationSkipped={preservationStats.Skipped}");
-        }
-
-        private static string FormatCenterSourceRun(IReadOnlyList<CenterLaneMovementSummary> sourceRun)
-        {
-            if (sourceRun == null || sourceRun.Count == 0)
-            {
-                return "<none>";
-            }
-
-            List<string> lanes = new List<string>(sourceRun.Count);
-            for (int i = 0; i < sourceRun.Count; i++)
-            {
-                CenterLaneMovementSummary summary = sourceRun[i];
-                lanes.Add($"{summary.SourceEndpoint.LaneIndex}@{i}:small={summary.SmallTurn.Count},straight={summary.Straight.Count},big={summary.BigTurn.Count},other={summary.Other.Count}");
-            }
-
-            return string.Join("|", lanes);
-        }
-
-        private static string FormatCenterStraightRewrites(IReadOnlyList<CenterStraightRewrite> straightRewrites)
-        {
-            if (straightRewrites == null || straightRewrites.Count == 0)
-            {
-                return "<none>";
-            }
-
-            List<string> rewrites = new List<string>(straightRewrites.Count);
-            for (int i = 0; i < straightRewrites.Count; i++)
-            {
-                CenterStraightRewrite rewrite = straightRewrites[i];
-                rewrites.Add($"{rewrite.SourceLane.SourceEndpoint.LaneIndex}->{FormatEntity(rewrite.TargetEndpoint.Edge)}:{rewrite.TargetEndpoint.LaneIndex}/templateSource={rewrite.StraightTemplate.SourceEndpoint.LaneIndex}");
-            }
-
-            return string.Join(",", rewrites);
+            plan.Diagnostics.Add($"centerRewritePlanned sourceEdge={FormatEntity(sourceEdge)} mode={rewriteMode} smallLane={smallLane.SourceEndpoint.LaneIndex} bigLane={bigLane.SourceEndpoint.LaneIndex} {extraEvidence} bigTurn={plan.BigTurn} smallTurn={plan.SmallTurn} sourceRun={TrafficRepairDiagnosticFormat.FormatCenterSourceRun(pattern.SourceRun)} straightRewrites={TrafficRepairDiagnosticFormat.FormatCenterStraightRewrites(straightRewrites)} clearedMiddleSmallTurn={smallTurnsClearedFromStraightLane} shift=({shiftDetail}) sourceClass=({sourceClass}) connections={connectionCount} straightSafe={straightMappingsWritten} straightUnsafeCleared={straightUnsafeCleared} roadBicycle={roadBicycleConnections} runtimePreserved={preservationStats.Connections} preservedUturn={preservationStats.UturnConnections} preservedNonRoad={preservationStats.NonRoadConnections} preservedUnsafe={preservationStats.UnsafeConnections} preservationSkipped={preservationStats.Skipped}");
         }
 
         private bool TryGetPocketExtraCenterLaneIndex(Request request, out int centerLaneIndex)

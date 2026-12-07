@@ -16,7 +16,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             int staleUturnCount = CountStaleSplitNodeUturnConnectorLanes(request.SplitNode, request.OuterEdge, request.PocketEdge, out string staleUturnSummary);
             bool tolerateRuntimeStaleUturn =
                 request.TrafficWritten &&
-                !s_EnableRuntimeStaleUturnDirectDeletion &&
                 staleUturnCount > 0;
             bool matches = forwardMatches && reverseMatches && (staleUturnCount == 0 || tolerateRuntimeStaleUturn);
             if (!matches)
@@ -25,7 +24,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             }
             else if (tolerateRuntimeStaleUturn)
             {
-                Mod.LogDiagnostic($"[SplitLaneConnectionFix] Connector verification road-stable with runtime stale U-turns left in place splitNode={FormatEntity(request.SplitNode)} mode={request.Mode} forward={forwardDetail} reverse={reverseDetail} staleUturnCount={staleUturnCount} staleUturns={staleUturnSummary} directDeletion={s_EnableRuntimeStaleUturnDirectDeletion} reason={RuntimeStaleUturnDirectDeletionDisabledReason}.");
+                Mod.LogDiagnostic($"[SplitLaneConnectionFix] Connector verification road-stable with runtime stale U-turns left in place splitNode={FormatEntity(request.SplitNode)} mode={request.Mode} forward={forwardDetail} reverse={reverseDetail} staleUturnCount={staleUturnCount} staleUturns={staleUturnSummary} directDeletion=False reason={RuntimeStaleUturnDirectDeletionDisabledReason}.");
             }
 
             return matches;

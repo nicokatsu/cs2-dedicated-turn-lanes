@@ -95,22 +95,11 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 ApplySourceTargetAvailability(ref sourceOption, availability);
             }
 
-            bool hasEndContext = TryBuildDefaultSourceReplacementContext(
-                sourcePrefab,
-                sourceFeatures,
-                false,
-                out SourceReplacementContext endContext,
-                out string endDetail);
-            bool hasStartContext = TryBuildDefaultSourceReplacementContext(
-                sourcePrefab,
-                sourceFeatures,
-                true,
-                out SourceReplacementContext startContext,
-                out string startDetail);
+            BuildDefaultSourceContexts(sourcePrefab, sourceFeatures, out DefaultSourceContexts contexts);
 
-            if (!hasEndContext && !hasStartContext)
+            if (!contexts.HasEnd && !contexts.HasStart)
             {
-                detail = $"sourceInvalid sourcePrefabName={sourcePrefabName} endValidation={endDetail} startValidation={startDetail}";
+                detail = $"sourceInvalid sourcePrefabName={sourcePrefabName} endValidation={contexts.EndDetail} startValidation={contexts.StartDetail}";
                 return false;
             }
 
@@ -125,25 +114,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                         continue;
                     }
 
-                    bool compatible =
-                        hasEndContext &&
-                        TryBuildCustomRoadAssetMatch(
-                            endContext,
-                            targetPrefab,
-                            out _,
-                            out _,
-                            out _);
-                    if (!compatible && hasStartContext)
-                    {
-                        compatible = TryBuildCustomRoadAssetMatch(
-                            startContext,
-                            targetPrefab,
-                            out _,
-                            out _,
-                            out _);
-                    }
-
-                    if (!compatible)
+                    if (!TryMatchDefaultTarget(in contexts, targetPrefab, out _))
                     {
                         continue;
                     }
@@ -155,8 +126,8 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             SortAndTrimOptions(options, maxCount);
             string contextDetail = sourceFeatures == CustomRoadAssetSourceFeatures.None
                 ? string.Empty
-                : $" endValidation=({endDetail}) startValidation=({startDetail})";
-            detail = $"sourcePrefabName={sourcePrefabName} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} targets={options.Count} endContext={hasEndContext} startContext={hasStartContext}{contextDetail}";
+                : $" endValidation=({contexts.EndDetail}) startValidation=({contexts.StartDetail})";
+            detail = $"sourcePrefabName={sourcePrefabName} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} targets={options.Count} endContext={contexts.HasEnd} startContext={contexts.HasStart}{contextDetail}";
             return true;
         }
 
@@ -192,46 +163,14 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 return false;
             }
 
-            bool hasEndContext = TryBuildDefaultSourceReplacementContext(
-                sourcePrefab,
-                sourceFeatures,
-                false,
-                out SourceReplacementContext endContext,
-                out string endDetail,
-                structuralCheckOnly);
-            bool hasStartContext = TryBuildDefaultSourceReplacementContext(
-                sourcePrefab,
-                sourceFeatures,
-                true,
-                out SourceReplacementContext startContext,
-                out string startDetail,
-                structuralCheckOnly);
-
-            if (hasEndContext &&
-                TryBuildCustomRoadAssetMatch(
-                    endContext,
-                    targetPrefab,
-                    out _,
-                    out ReplacementSearchStats endStats,
-                    out endDetail))
+            BuildDefaultSourceContexts(sourcePrefab, sourceFeatures, out DefaultSourceContexts contexts, structuralCheckOnly);
+            if (TryMatchDefaultTarget(in contexts, targetPrefab, out DefaultTargetValidation validation))
             {
-                detail = $"valid sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} nodeSide=end scanned={endStats.Scanned} {endDetail}";
+                detail = $"valid sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} nodeSide={validation.Side} scanned={validation.Scanned} {validation.MatchDetail}";
                 return true;
             }
 
-            if (hasStartContext &&
-                TryBuildCustomRoadAssetMatch(
-                    startContext,
-                    targetPrefab,
-                    out _,
-                    out ReplacementSearchStats startStats,
-                    out startDetail))
-            {
-                detail = $"valid sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} nodeSide=start scanned={startStats.Scanned} {startDetail}";
-                return true;
-            }
-
-            detail = $"incompatible sourcePrefabName={sourcePrefabName} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} targetPrefabName={targetPrefabName} endContext={hasEndContext} endValidation={endDetail} startContext={hasStartContext} startValidation={startDetail}";
+            detail = $"incompatible sourcePrefabName={sourcePrefabName} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} targetPrefabName={targetPrefabName} endContext={contexts.HasEnd} endValidation={validation.EndDetail} startContext={contexts.HasStart} startValidation={validation.StartDetail}";
             return false;
         }
 
@@ -553,54 +492,25 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             NativeArray<Entity> prefabEntities,
             out string detail)
         {
-            bool hasEndContext = TryBuildDefaultSourceReplacementContext(
-                sourcePrefab,
-                sourceFeatures,
-                false,
-                out SourceReplacementContext endContext,
-                out string endDetail);
-            bool hasStartContext = TryBuildDefaultSourceReplacementContext(
-                sourcePrefab,
-                sourceFeatures,
-                true,
-                out SourceReplacementContext startContext,
-                out string startDetail);
+            BuildDefaultSourceContexts(sourcePrefab, sourceFeatures, out DefaultSourceContexts contexts);
 
-            if (!hasEndContext && !hasStartContext)
+            if (!contexts.HasEnd && !contexts.HasStart)
             {
-                detail = $"no-source-context endValidation={endDetail} startValidation={startDetail}";
+                detail = $"no-source-context endValidation={contexts.EndDetail} startValidation={contexts.StartDetail}";
                 return false;
             }
 
             for (int i = 0; i < prefabEntities.Length; i++)
             {
                 Entity targetPrefab = prefabEntities[i];
-                if (hasEndContext &&
-                    TryBuildCustomRoadAssetMatch(
-                        endContext,
-                        targetPrefab,
-                        out _,
-                        out _,
-                        out string endMatchDetail))
+                if (TryMatchDefaultTarget(in contexts, targetPrefab, out DefaultTargetValidation validation))
                 {
-                    detail = $"nodeSide=end targetPrefab={PrefabDiagnosticFormat.GetPrefabName(m_PrefabSystem, targetPrefab)} {endMatchDetail}";
-                    return true;
-                }
-
-                if (hasStartContext &&
-                    TryBuildCustomRoadAssetMatch(
-                        startContext,
-                        targetPrefab,
-                        out _,
-                        out _,
-                        out string startMatchDetail))
-                {
-                    detail = $"nodeSide=start targetPrefab={PrefabDiagnosticFormat.GetPrefabName(m_PrefabSystem, targetPrefab)} {startMatchDetail}";
+                    detail = $"nodeSide={validation.Side} targetPrefab={PrefabDiagnosticFormat.GetPrefabName(m_PrefabSystem, targetPrefab)} {validation.MatchDetail}";
                     return true;
                 }
             }
 
-            detail = $"no-compatible-targets endContext={hasEndContext} endValidation={endDetail} startContext={hasStartContext} startValidation={startDetail}";
+            detail = $"no-compatible-targets endContext={contexts.HasEnd} endValidation={contexts.EndDetail} startContext={contexts.HasStart} startValidation={contexts.StartDetail}";
             return false;
         }
 
@@ -739,6 +649,55 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             return true;
         }
 
+        private struct DefaultSourceContexts
+        {
+            public bool HasEnd, HasStart;
+            public SourceReplacementContext End, Start;
+            public string EndDetail, StartDetail;
+        }
+
+        private struct DefaultTargetValidation
+        {
+            public string Side;
+            public int Scanned;
+            public string EndDetail, StartDetail;
+            public string MatchDetail => Side == "end" ? EndDetail : StartDetail;
+        }
+
+        private void BuildDefaultSourceContexts(
+            Entity sourcePrefab, CustomRoadAssetSourceFeatures features,
+            out DefaultSourceContexts contexts, bool structuralCheckOnly = false)
+        {
+            contexts.HasEnd = TryBuildDefaultSourceReplacementContext(
+                sourcePrefab, features, false, out contexts.End, out contexts.EndDetail, structuralCheckOnly);
+            contexts.HasStart = TryBuildDefaultSourceReplacementContext(
+                sourcePrefab, features, true, out contexts.Start, out contexts.StartDetail, structuralCheckOnly);
+        }
+
+        private bool TryMatchDefaultTarget(
+            in DefaultSourceContexts contexts, Entity targetPrefab, out DefaultTargetValidation validation)
+        {
+            // Per-target failures must not overwrite the source diagnostics used by option searches.
+            validation = new DefaultTargetValidation { EndDetail = contexts.EndDetail, StartDetail = contexts.StartDetail };
+            if (contexts.HasEnd && TryBuildCustomRoadAssetMatch(
+                    contexts.End, targetPrefab, out _, out ReplacementSearchStats endStats, out validation.EndDetail))
+            {
+                validation.Side = "end";
+                validation.Scanned = endStats.Scanned;
+                return true;
+            }
+
+            if (contexts.HasStart && TryBuildCustomRoadAssetMatch(
+                    contexts.Start, targetPrefab, out _, out ReplacementSearchStats startStats, out validation.StartDetail))
+            {
+                validation.Side = "start";
+                validation.Scanned = startStats.Scanned;
+                return true;
+            }
+
+            return false;
+        }
+
         private bool TryBuildDefaultSourceReplacementContext(
             Entity sourcePrefab,
             CustomRoadAssetSourceFeatures sourceFeatures,
@@ -822,32 +781,10 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 return false;
             }
 
-            RoadLaneCounts desiredCounts = GetDesiredPocketLaneCounts(originalCounts, nodeIsStart);
-            CompositionFlags sourceTramUpgradeFlags = requestedSourceTramFlags;
-            if (sourceTramUpgradeFlags == default(CompositionFlags))
-            {
-                sourceTramUpgradeFlags = GetSynthesizedIndependentTramUpgradeFlags(sourceProfile);
-            }
-            context = new SourceReplacementContext
-            {
-                CarRequirement = structuralCheckOnly ? default : new PocketCarLaneRequirement(sourceProfile, nodeIsStart),
-                Prefab = sourcePrefab,
-                Geometry = sourceGeometry,
-                RoadData = sourceRoadData,
-                NetData = sourceNetData,
-                IsDlc = sourceIsDlc,
-                ContentDetail = sourceContentDetail,
-                NodeIsStart = nodeIsStart,
-                Profile = sourceProfile,
-                OriginalCounts = originalCounts,
-                DesiredCounts = desiredCounts,
-                HasTramTracks = !sourceProfile.TramTrackCounts.IsEmpty,
-                HasIndependentTram = !sourceProfile.IndependentTramCounts.IsEmpty,
-                HasUpgraded = requestedSourceTramFlags != default(CompositionFlags),
-                TramUpgradeFlags = sourceTramUpgradeFlags,
-                OriginalEffectiveCounts = RoadLaneCounts.Add(originalCounts, sourceProfile.IndependentTramCounts),
-                DesiredEffectiveCounts = RoadLaneCounts.Add(desiredCounts, sourceProfile.IndependentTramCounts)
-            };
+            context = CreateSourceReplacementContext(
+                sourcePrefab, sourceGeometry, sourceRoadData, sourceNetData,
+                sourceIsDlc, sourceContentDetail, nodeIsStart, sourceProfile,
+                requestedSourceTramFlags != default(CompositionFlags), requestedSourceTramFlags, structuralCheckOnly);
             detail = $"ok {requestedSourceFeatureDetail}";
             return true;
         }

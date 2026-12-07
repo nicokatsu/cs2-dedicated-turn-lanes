@@ -195,9 +195,9 @@ namespace PocketTurnLanes.Tool.SplitGeometry
             return nextSplitDistance >= previousSplitDistance + MinimumRetryProgress;
         }
 
-        internal static float GetCurvePositionAtDistance(Curve curve, bool fromStart, float distance)
+        internal static float GetCurveLength(in Curve curve)
         {
-            return GetCurvePositionAtDistance(curve.m_Bezier, fromStart, distance);
+            return curve.m_Length > 0.01f ? curve.m_Length : MathUtils.Length(curve.m_Bezier);
         }
 
         internal static float GetCurvePositionAtDistance(Bezier4x3 bezier, bool fromStart, float distance)
@@ -214,25 +214,11 @@ namespace PocketTurnLanes.Tool.SplitGeometry
             return fromStart ? position : 1f - position;
         }
 
-        internal static float GetCurveDistanceFromNode(Curve curve, bool fromStart, float position)
-        {
-            return GetCurveDistanceFromNode(curve.m_Bezier, fromStart, position);
-        }
-
         internal static float GetCurveDistanceFromNode(Bezier4x3 bezier, bool fromStart, float position)
         {
             position = math.saturate(position);
             Bounds1 range = fromStart ? new Bounds1(0f, position) : new Bounds1(position, 1f);
             return MathUtils.Length(bezier, range);
-        }
-
-        internal static float GetMaximumSplitDistanceFromNode(
-            Curve curve,
-            bool fromStart,
-            float minSplit,
-            float maxSplit)
-        {
-            return GetMaximumSplitDistanceFromNode(curve.m_Bezier, fromStart, minSplit, maxSplit);
         }
 
         internal static float GetMaximumSplitDistanceFromNode(

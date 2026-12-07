@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Game.Pathfind;
 using Unity.Entities;
@@ -21,7 +20,6 @@ namespace PocketTurnLanes.Tool.Traffic
             int branchSourceLaneIndex,
             IReadOnlyList<ConnectorLane> existingConnectors,
             bool preferExistingConnectors,
-            Func<IReadOnlyList<LaneEndpoint>, string> formatLaneOrder,
             out LaneMapping[] mappings,
             out string mappingSource,
             out string reason)
@@ -56,7 +54,6 @@ namespace PocketTurnLanes.Tool.Traffic
                     existingConnectors,
                     preferExistingConnectors ? TargetAssignmentMode.ExistingThenLateralFallback : TargetAssignmentMode.DirectOrder,
                     extraTargetLaneIndex,
-                    formatLaneOrder,
                     "no remaining original target",
                     "originalTargets",
                     out int[] assignedTargets,
@@ -129,8 +126,6 @@ namespace PocketTurnLanes.Tool.Traffic
             IReadOnlyList<LaneEndpoint> targetLanes,
             Entity sourceEdge,
             Entity targetEdge,
-            Func<IReadOnlyList<LaneEndpoint>, string> formatLaneOrder,
-            Func<TransitionConnectionSnapshot, string> formatSnapshot,
             out LaneMapping[] mappings,
             out string mappingSource,
             out string reason)
@@ -155,7 +150,6 @@ namespace PocketTurnLanes.Tool.Traffic
                     snapshot.Mappings,
                     sourceLanes,
                     source: true,
-                    formatLaneOrder,
                     out Dictionary<int, LaneEndpoint> sourceRemap,
                     out string sourceRemapDetail,
                     out string sourceRemapReason))
@@ -168,7 +162,6 @@ namespace PocketTurnLanes.Tool.Traffic
                     snapshot.Mappings,
                     targetLanes,
                     source: false,
-                    formatLaneOrder,
                     out Dictionary<int, LaneEndpoint> targetRemap,
                     out string targetRemapDetail,
                     out string targetRemapReason))
@@ -213,7 +206,7 @@ namespace PocketTurnLanes.Tool.Traffic
 
             if (result.Count == 0)
             {
-                reason = $"no snapshot mappings could be remapped snapshot={FormatSnapshot(snapshot, formatSnapshot)} skipped={skipped}";
+                reason = $"no snapshot mappings could be remapped snapshot={TrafficRepairDiagnosticFormat.FormatSnapshot(snapshot)} skipped={skipped}";
                 return false;
             }
 
@@ -227,7 +220,6 @@ namespace PocketTurnLanes.Tool.Traffic
             IReadOnlyList<LaneEndpoint> sourceLanes,
             IReadOnlyList<LaneEndpoint> targetLanes,
             IReadOnlyList<ConnectorLane> existingConnectors,
-            Func<IReadOnlyList<LaneEndpoint>, string> formatLaneOrder,
             out LaneMapping[] mappings,
             out string mappingSource,
             out string reason)
@@ -252,7 +244,6 @@ namespace PocketTurnLanes.Tool.Traffic
                     existingConnectors,
                     TargetAssignmentMode.ExistingThenLateralFallback,
                     excludedTargetLaneIndex: -1,
-                    formatLaneOrder,
                     "no remaining reverse target",
                     "targetOrder",
                     out int[] assignedTargets,
@@ -299,7 +290,6 @@ namespace PocketTurnLanes.Tool.Traffic
             IReadOnlyList<ConnectorLane> existingConnectors,
             TargetAssignmentMode assignmentMode,
             int excludedTargetLaneIndex,
-            Func<IReadOnlyList<LaneEndpoint>, string> formatLaneOrder,
             string noRemainingTargetReason,
             string targetOrderFieldName,
             out int[] assignedTargets,
@@ -387,7 +377,7 @@ namespace PocketTurnLanes.Tool.Traffic
 
                 if (bestFallbackTarget < 0)
                 {
-                    reason = $"{noRemainingTargetReason} for source={sourceLanes[sourceIndex].LaneIndex} assigned={string.Join(",", assignedTargets)} {targetOrderFieldName}={FormatLaneOrder(targetLanes, formatLaneOrder)}";
+                    reason = $"{noRemainingTargetReason} for source={sourceLanes[sourceIndex].LaneIndex} assigned={string.Join(",", assignedTargets)} {targetOrderFieldName}={TrafficLaneEndpointDiagnostics.FormatLaneOrder(targetLanes)}";
                     return false;
                 }
 
@@ -419,18 +409,5 @@ namespace PocketTurnLanes.Tool.Traffic
             return method;
         }
 
-        private static string FormatLaneOrder(
-            IReadOnlyList<LaneEndpoint> lanes,
-            Func<IReadOnlyList<LaneEndpoint>, string> formatLaneOrder)
-        {
-            return formatLaneOrder != null ? formatLaneOrder(lanes) : "<none>";
-        }
-
-        private static string FormatSnapshot(
-            TransitionConnectionSnapshot snapshot,
-            Func<TransitionConnectionSnapshot, string> formatSnapshot)
-        {
-            return formatSnapshot != null ? formatSnapshot(snapshot) : "<none>";
-        }
     }
 }

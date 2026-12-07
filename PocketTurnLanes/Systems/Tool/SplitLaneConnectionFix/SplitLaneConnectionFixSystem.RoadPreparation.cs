@@ -221,7 +221,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                                      branchSourceLaneIndex,
                                      m_ExistingConnectorLanes,
                                      preferExistingConnectors: !centerTurnEvidence,
-                                     FormatLaneOrder,
                                      out LaneMapping[] mappings,
                                      out forwardMappingSource,
                                      out string mappingReason))

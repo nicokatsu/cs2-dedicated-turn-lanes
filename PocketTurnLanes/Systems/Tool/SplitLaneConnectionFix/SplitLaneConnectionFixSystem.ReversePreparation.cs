@@ -176,7 +176,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     branchSourceLaneIndex,
                     m_ExistingConnectorLanes,
                     preferExistingConnectors: !farSnapshotTurnEvidence,
-                    FormatLaneOrder,
                     out LaneMapping[] balancedReverseMappings,
                     out string balancedMappingSource,
                     out string balancedMappingReason))
@@ -212,8 +211,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     m_ReverseTargetLanes,
                     request.PocketEdge,
                     outerEdge,
-                    FormatLaneOrder,
-                    FormatSnapshot,
                     out LaneMapping[] snapshotReverseMappings,
                     out mappingSource,
                     out string snapshotReason))
@@ -250,7 +247,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     m_ReverseSourceLanes,
                     m_ReverseTargetLanes,
                     m_ExistingConnectorLanes,
-                    FormatLaneOrder,
                     out LaneMapping[] reverseMappings,
                     out mappingSource,
                     out string buildReason))

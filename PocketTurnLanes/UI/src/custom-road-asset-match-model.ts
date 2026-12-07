@@ -35,7 +35,7 @@ export function findRuleForSource(
     const normalizedFeatureMask = normalizeSourceFeatureMaskForSource(sourceFeatureMask, source);
     return rules.find((rule) =>
         rule.source.prefabName === source.prefabName &&
-        normalizeSourceFeatureMaskForSource(getRuleSourceFeatureMask(rule), rule.source) === normalizedFeatureMask
+        getRuleSourceFeatureMask(rule) === normalizedFeatureMask
     );
 }
 
@@ -51,8 +51,8 @@ export function sortRoadAssetRules(rules: RoadAssetRule[]): RoadAssetRule[] {
         }
 
         const sourceFeatureCompare =
-            normalizeSourceFeatureMaskForSource(getRuleSourceFeatureMask(left), left.source) -
-            normalizeSourceFeatureMaskForSource(getRuleSourceFeatureMask(right), right.source);
+            getRuleSourceFeatureMask(left) -
+            getRuleSourceFeatureMask(right);
         if (sourceFeatureCompare !== 0) {
             return sourceFeatureCompare;
         }
@@ -77,24 +77,16 @@ export function compareRoadAssetOptions(left: RoadAssetOption, right: RoadAssetO
 }
 
 export function getRuleSourceFeatureMask(rule: RoadAssetRule): number {
-    if (typeof rule.sourceFeatureMask === "number") {
-        return normalizeSourceFeatureMask(rule.sourceFeatureMask);
-    }
+    const mask = typeof rule.sourceFeatureMask === "number"
+        ? rule.sourceFeatureMask
+        : (rule.sourceHasTram ? sourceFeatureMasks.tram : 0) |
+          (rule.sourceHasPublicTransport ? sourceFeatureMasks.publicTransport : 0) |
+          (rule.sourceIsReversed ? sourceFeatureMasks.reverse : 0);
+    return normalizeSourceFeatureMaskForSource(mask, rule.source);
+}
 
-    let sourceFeatureMask = sourceFeatureMasks.none;
-    if (rule.sourceHasTram) {
-        sourceFeatureMask |= sourceFeatureMasks.tram;
-    }
-
-    if (rule.sourceHasPublicTransport) {
-        sourceFeatureMask |= sourceFeatureMasks.publicTransport;
-    }
-
-    if (rule.sourceIsReversed) {
-        sourceFeatureMask |= sourceFeatureMasks.reverse;
-    }
-
-    return normalizeSourceFeatureMask(sourceFeatureMask);
+export function getRuleKey(rule: RoadAssetRule): string {
+    return `${rule.source.prefabName}:${getRuleSourceFeatureMask(rule)}`;
 }
 
 export function normalizeSourceFeatureMask(sourceFeatureMask: number): number {
@@ -106,10 +98,7 @@ export function normalizeSourceFeatureMask(sourceFeatureMask: number): number {
 }
 
 export function getDefaultSourceFeatureMask(source?: RoadAssetOption | null): number {
-    return normalizeSourceFeatureMask(
-        getMandatorySourceFeatureMask(source) |
-        getForcedSourceFeatureMask(source)
-    );
+    return getDisabledSourceFeatureMask(source);
 }
 
 export function getDisabledSourceFeatureMask(source?: RoadAssetOption | null): number {

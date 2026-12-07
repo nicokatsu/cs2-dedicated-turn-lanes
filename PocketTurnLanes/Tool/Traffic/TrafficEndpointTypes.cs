@@ -14,7 +14,6 @@ namespace PocketTurnLanes.Tool.Traffic
         public int LaneIndex;
         public int OppositeLaneIndex;
         public PathNode PathNode;
-        public PathNode OppositePathNode;
         public float3 Position;
         public float3 LanePosition;
         public float2 TravelDirection;

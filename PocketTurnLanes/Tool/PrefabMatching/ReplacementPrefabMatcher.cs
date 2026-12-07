@@ -272,20 +272,33 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 return false;
             }
 
-            RoadLaneCounts desiredCounts = GetDesiredPocketLaneCounts(originalCounts, nodeIsStart);
-
             bool sourceHasUpgraded = EntityManager.TryGetComponent(edgeEntity, out Upgraded sourceUpgraded);
             CompositionFlags sourceTramUpgradeFlags = sourceHasUpgraded
                 ? ReplacementRoadUpgradeMatcher.GetTramTrackUpgradeFlags(sourceUpgraded.m_Flags)
                 : default;
+            context = CreateSourceReplacementContext(
+                sourcePrefabRef.m_Prefab, sourceGeometry, sourceRoadData, sourceNetData,
+                sourceIsDlc, sourceContentDetail, nodeIsStart, sourceProfile,
+                sourceHasUpgraded, sourceTramUpgradeFlags, structuralCheckOnly: false);
+            return true;
+        }
+
+        private static SourceReplacementContext CreateSourceReplacementContext(
+            Entity sourcePrefab, NetGeometryData sourceGeometry, RoadData sourceRoadData, NetData sourceNetData,
+            bool sourceIsDlc, string sourceContentDetail, bool nodeIsStart, in RoadLaneProfile sourceProfile,
+            bool sourceHasUpgraded, CompositionFlags sourceTramUpgradeFlags, bool structuralCheckOnly)
+        {
+            RoadLaneCounts originalCounts = sourceProfile.RoadCounts;
+            RoadLaneCounts desiredCounts = GetDesiredPocketLaneCounts(originalCounts, nodeIsStart);
+            // Synthesized track flags do not imply a real upgrade on the source.
             if (sourceTramUpgradeFlags == default(CompositionFlags))
             {
                 sourceTramUpgradeFlags = GetSynthesizedIndependentTramUpgradeFlags(sourceProfile);
             }
-            context = new SourceReplacementContext
+            return new SourceReplacementContext
             {
-                CarRequirement = new PocketCarLaneRequirement(sourceProfile, nodeIsStart),
-                Prefab = sourcePrefabRef.m_Prefab,
+                CarRequirement = structuralCheckOnly ? default : new PocketCarLaneRequirement(sourceProfile, nodeIsStart),
+                Prefab = sourcePrefab,
                 Geometry = sourceGeometry,
                 RoadData = sourceRoadData,
                 NetData = sourceNetData,
@@ -302,9 +315,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 OriginalEffectiveCounts = RoadLaneCounts.Add(originalCounts, sourceProfile.IndependentTramCounts),
                 DesiredEffectiveCounts = RoadLaneCounts.Add(desiredCounts, sourceProfile.IndependentTramCounts)
             };
-            return true;
         }
-
 
         private static CompositionFlags GetSynthesizedIndependentTramUpgradeFlags(
             RoadLaneProfile sourceProfile)

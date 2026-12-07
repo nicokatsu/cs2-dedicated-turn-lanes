@@ -1,5 +1,4 @@
 using Colossal.Entities;
-using Colossal.Mathematics;
 using Game.Common;
 using Game.Net;
 using Game.Prefabs;
@@ -9,6 +8,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
+using static PocketTurnLanes.Tool.SplitGeometry.SplitGeometryMath;
 
 namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 {
@@ -203,9 +203,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             }
 
             previewEdge = candidate.ContinuationEdge;
-            float continuationLength = continuationCurve.m_Length > 0.01f
-                ? continuationCurve.m_Length
-                : MathUtils.Length(continuationCurve.m_Bezier);
+            float continuationLength = GetCurveLength(continuationCurve);
             detail = $"{tempDetail}; liveContinuationSourceFallback=using-live-continuation-source-recreate liveContinuation={FormatEntity(candidate.ContinuationEdge)} liveLength={continuationLength:0.##}m livePrefab={GetPrefabNameFromPrefab(continuationPrefab.m_Prefab)}";
             return true;
         }
@@ -323,9 +321,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            float expectedLength = sourceCurve.m_Length > 0.01f
-                ? sourceCurve.m_Length
-                : MathUtils.Length(sourceCurve.m_Bezier);
+            float expectedLength = GetCurveLength(sourceCurve);
             return TryFindTempPreviewSourceEdge(
                 sourceEdge,
                 sourceEdgeData,

@@ -32,16 +32,6 @@ namespace PocketTurnLanes.Tool.Traffic
             return $"Traffic detectedOnLoad={DetectedOnLoad} repairSystemsEnabled={RepairSystemsEnabled} guardedFallback={GuardedFallback} runtimeReady={RuntimeReady} lastRuntimeError={LastRuntimeError}";
         }
 
-        public string ToDisplayString()
-        {
-            if (!DetectionCompleted)
-            {
-                return "Not checked yet";
-            }
-
-            return DetectedOnLoad ? "Detected" : "Not detected";
-        }
-
         public string ToDiagnosticString()
         {
             return $"{ToSummaryString()} enabledModMatches={EnabledModMatches} enabledModsCount={EnabledModsCount} enabledModsError={EnabledModsError} loadedAssembly={LoadedAssembly} runtimeTypesFound={RuntimeTypesFound}/{RuntimeTypesExpected} runtimeTypes={RuntimeTypes}";

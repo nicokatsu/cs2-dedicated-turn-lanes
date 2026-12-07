@@ -128,11 +128,6 @@ namespace PocketTurnLanes
             ModLogger.LogDiagnostic(message);
         }
 
-        internal static void LogDiagnostic(Exception exception, string message)
-        {
-            ModLogger.LogDiagnostic(exception, message);
-        }
-
         internal static void LogException(Exception exception, string message)
         {
             ModLogger.LogException(exception, message);

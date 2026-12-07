@@ -33,7 +33,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             }
 
             CollectStaleSplitNodeUturnConnectorLanes(request.SplitNode, outerEdge, request.PocketEdge, subLanes, m_StaleConnectorLanes);
-            bool mandatoryRewriteAfterRoadSkip = false;
             if (m_StaleConnectorLanes.Count == 0)
             {
                 Mod.LogDiagnostic($"[SplitLaneConnectionFix] No stale split-node U-turn connectors found after skip splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(outerEdge)} pocketEdge={FormatEntity(request.PocketEdge)} staleUturnCount=0 preserveExistingTraffic=True roadTrafficWrite={request.TrafficWritten} outerPreservationSnapshotCaptured={request.PreservationSnapshotCapturedForOuter} unsafePreservedMode=unchanged persistentTrafficWrite=False persistentReason=noStaleUturnConnectors reason={reason}.");
@@ -48,10 +47,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             {
                 persistentStats.Reason = "trafficMappingAlreadyWritten";
             }
-            else if (!s_EnableCleanupOnlyPersistentTrafficWrite)
-            {
-                persistentStats.Reason = CleanupOnlyPersistentTrafficWriteDisabledReason;
-            }
             else if (TryGetTrafficApi(out TrafficApi trafficApi, out string trafficError))
             {
                 persistentTrafficWritten = TryWritePersistentUturnCleanupTrafficMappings(
@@ -60,7 +55,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     outerEdge,
                     subLanes,
                     m_StaleConnectorLanes,
-                    mandatoryRewriteAfterRoadSkip,
                     reason,
                     out persistentStats);
             }
@@ -69,45 +63,8 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 persistentStats.Reason = $"trafficApiUnavailable:{trafficError}";
             }
 
-            if (!s_EnableRuntimeStaleUturnDirectDeletion)
-            {
-                Mod.LogDiagnostic($"[SplitLaneConnectionFix] Skipped direct runtime stale split-node U-turn connector deletion after skip splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(outerEdge)} pocketEdge={FormatEntity(request.PocketEdge)} staleUturnCount={m_StaleConnectorLanes.Count} preserveExistingTraffic=True roadTrafficWrite={request.TrafficWritten} outerPreservationSnapshotCaptured={request.PreservationSnapshotCapturedForOuter} unsafePreservedMode=unchanged persistentTrafficWrite={persistentTrafficWritten} persistentSources={persistentStats.WrittenSources} persistentStaleSources={persistentStats.StaleSourceLanes} persistentKept={persistentStats.PreservedConnections} persistentTrafficSnapshotKept={persistentStats.PreservedTrafficSnapshotConnections} persistentTrafficSnapshotSources={persistentStats.TrafficSnapshotSourceLanes} persistentMissingTrafficSnapshotSources={persistentStats.MissingTrafficSnapshotSources} persistentMissingGeneratedBufferSources={persistentStats.MissingGeneratedBufferSources} persistentRuntimeFallbackKept=0 persistentRuntimeFallbackSuppressed={persistentStats.RuntimeFallbackSuppressedConnections} persistentUnsafeKept={persistentStats.UnsafePreservedConnections} suppressedTrafficUturn={persistentStats.SuppressedTrafficUturnConnections} persistentPreservedTrackConnections={persistentStats.PreservedTrackConnections} persistentTrackWrittenConnections={persistentStats.TrackWrittenConnections} persistentTrackOnlyTargets={persistentStats.TrackOnlyTargetConnections} persistentSharedTrackConnections={persistentStats.SharedTrackConnections} persistentEmptySources={persistentStats.EmptySources} persistentNormalizedMethods={persistentStats.NormalizedMethods} persistentInvalidLoadValidation={persistentStats.InvalidLoadValidationConnections} persistentSanitizedLoadValidation={persistentStats.SanitizedLoadValidationConnections} persistentRemovedExisting={persistentStats.RemovedExisting} persistentTrafficLoadValidation=({persistentStats.LoadValidationDetail}) persistentReason={persistentStats.Reason} staleSourceLanes={persistentStats.SourceLanes} rewriteSourceLanes={persistentStats.RewriteSourceLanes} reason={reason} directDeletionReason={RuntimeStaleUturnDirectDeletionDisabledReason} connectors={staleSummary} laneRefreshOwners={m_LaneRefreshOwnerQuery.CalculateEntityCount()}.");
-                return 0;
-            }
-
-            m_RemoveSubLaneIndexes.Clear();
-            for (int i = 0; i < m_StaleConnectorLanes.Count; i++)
-            {
-                ConnectorLane connector = m_StaleConnectorLanes[i];
-                QueueDeleteConnector(connector.Entity);
-                m_RemoveSubLaneIndexes.Add(connector.SubLaneIndex);
-            }
-
-            int removedSubLanes = 0;
-            int lastRemovedIndex = -1;
-            m_RemoveSubLaneIndexes.Sort();
-            for (int i = m_RemoveSubLaneIndexes.Count - 1; i >= 0; i--)
-            {
-                int index = m_RemoveSubLaneIndexes[i];
-                if (index == lastRemovedIndex)
-                {
-                    continue;
-                }
-
-                if (index >= 0 && index < subLanes.Length)
-                {
-                    subLanes.RemoveAt(index);
-                    removedSubLanes++;
-                    lastRemovedIndex = index;
-                }
-            }
-
-            MarkUpdatedIfExists(request.SplitNode);
-            MarkUpdatedIfExists(outerEdge);
-            MarkUpdatedIfExists(request.PocketEdge);
-
-            Mod.LogDiagnostic($"[SplitLaneConnectionFix] Deleted stale split-node U-turn connectors after skip splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(outerEdge)} pocketEdge={FormatEntity(request.PocketEdge)} staleUturnCount={m_StaleConnectorLanes.Count} deletedUturn={m_StaleConnectorLanes.Count} removedSubLanes={removedSubLanes} preserveExistingTraffic=True roadTrafficWrite={request.TrafficWritten} outerPreservationSnapshotCaptured={request.PreservationSnapshotCapturedForOuter} unsafePreservedMode=unchanged mandatoryRewriteAfterRoadSkip={mandatoryRewriteAfterRoadSkip} persistentTrafficWrite={persistentTrafficWritten} persistentSources={persistentStats.WrittenSources} persistentStaleSources={persistentStats.StaleSourceLanes} persistentKept={persistentStats.PreservedConnections} persistentTrafficSnapshotKept={persistentStats.PreservedTrafficSnapshotConnections} persistentTrafficSnapshotSources={persistentStats.TrafficSnapshotSourceLanes} persistentMissingTrafficSnapshotSources={persistentStats.MissingTrafficSnapshotSources} persistentMissingGeneratedBufferSources={persistentStats.MissingGeneratedBufferSources} persistentRuntimeFallbackKept=0 persistentRuntimeFallbackSuppressed={persistentStats.RuntimeFallbackSuppressedConnections} persistentUnsafeKept={persistentStats.UnsafePreservedConnections} suppressedTrafficUturn={persistentStats.SuppressedTrafficUturnConnections} persistentPreservedTrackConnections={persistentStats.PreservedTrackConnections} persistentTrackWrittenConnections={persistentStats.TrackWrittenConnections} persistentTrackOnlyTargets={persistentStats.TrackOnlyTargetConnections} persistentSharedTrackConnections={persistentStats.SharedTrackConnections} persistentEmptySources={persistentStats.EmptySources} persistentNormalizedMethods={persistentStats.NormalizedMethods} persistentInvalidLoadValidation={persistentStats.InvalidLoadValidationConnections} persistentSanitizedLoadValidation={persistentStats.SanitizedLoadValidationConnections} persistentRemovedExisting={persistentStats.RemovedExisting} persistentTrafficLoadValidation=({persistentStats.LoadValidationDetail}) persistentReason={persistentStats.Reason} staleSourceLanes={persistentStats.SourceLanes} rewriteSourceLanes={persistentStats.RewriteSourceLanes} reason={reason} connectors={staleSummary} laneRefreshOwners={m_LaneRefreshOwnerQuery.CalculateEntityCount()}.");
-            return m_StaleConnectorLanes.Count;
+            Mod.LogDiagnostic($"[SplitLaneConnectionFix] Skipped direct runtime stale split-node U-turn connector deletion after skip splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(outerEdge)} pocketEdge={FormatEntity(request.PocketEdge)} staleUturnCount={m_StaleConnectorLanes.Count} preserveExistingTraffic=True roadTrafficWrite={request.TrafficWritten} outerPreservationSnapshotCaptured={request.PreservationSnapshotCapturedForOuter} unsafePreservedMode=unchanged persistentTrafficWrite={persistentTrafficWritten} persistentSources={persistentStats.WrittenSources} persistentStaleSources={persistentStats.StaleSourceLanes} persistentKept={persistentStats.PreservedConnections} persistentTrafficSnapshotKept={persistentStats.PreservedTrafficSnapshotConnections} persistentTrafficSnapshotSources={persistentStats.TrafficSnapshotSourceLanes} persistentMissingTrafficSnapshotSources={persistentStats.MissingTrafficSnapshotSources} persistentMissingGeneratedBufferSources={persistentStats.MissingGeneratedBufferSources} persistentRuntimeFallbackKept=0 persistentRuntimeFallbackSuppressed={persistentStats.RuntimeFallbackSuppressedConnections} persistentUnsafeKept={persistentStats.UnsafePreservedConnections} suppressedTrafficUturn={persistentStats.SuppressedTrafficUturnConnections} persistentPreservedTrackConnections={persistentStats.PreservedTrackConnections} persistentTrackWrittenConnections={persistentStats.TrackWrittenConnections} persistentTrackOnlyTargets={persistentStats.TrackOnlyTargetConnections} persistentSharedTrackConnections={persistentStats.SharedTrackConnections} persistentEmptySources={persistentStats.EmptySources} persistentNormalizedMethods={persistentStats.NormalizedMethods} persistentInvalidLoadValidation={persistentStats.InvalidLoadValidationConnections} persistentSanitizedLoadValidation={persistentStats.SanitizedLoadValidationConnections} persistentRemovedExisting={persistentStats.RemovedExisting} persistentTrafficLoadValidation=({persistentStats.LoadValidationDetail}) persistentReason={persistentStats.Reason} staleSourceLanes={persistentStats.SourceLanes} rewriteSourceLanes={persistentStats.RewriteSourceLanes} reason={reason} directDeletionReason={RuntimeStaleUturnDirectDeletionDisabledReason} connectors={staleSummary} laneRefreshOwners={m_LaneRefreshOwnerQuery.CalculateEntityCount()}.");
+            return 0;
         }
 
         private static void PopulateStaleSourceStats(IReadOnlyList<ConnectorLane> staleUturns, ref UturnCleanupWriteStats stats)
@@ -123,13 +80,11 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             Entity outerEdge,
             DynamicBuffer<SubLane> subLanes,
             IReadOnlyList<ConnectorLane> staleUturns,
-            bool allowRewriteWithoutStaleUturns,
             string reason,
             out UturnCleanupWriteStats stats)
         {
             stats = default;
-            if ((staleUturns == null || staleUturns.Count == 0) &&
-                !allowRewriteWithoutStaleUturns)
+            if (staleUturns == null || staleUturns.Count == 0)
             {
                 stats.Reason = "noStaleUturnConnectors";
                 return false;
@@ -219,34 +174,10 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 return false;
             }
 
-            m_KeptTrafficConnections.Clear();
-            int originalLength = trafficApi.GetBufferLength(modifiedBuffer);
-            for (int i = 0; i < originalLength; i++)
-            {
-                object existing = trafficApi.GetBufferItem(modifiedBuffer, i);
-                SourceLaneKey existingKey = new SourceLaneKey(
-                    trafficApi.GetModifiedConnectionEdge(existing),
-                    trafficApi.GetModifiedConnectionLaneIndex(existing));
-                Entity modifiedEntity = trafficApi.GetModifiedConnectionEntity(existing);
-                if (rewriteSourceKeys.Contains(existingKey))
-                {
-                    stats.RemovedExisting++;
-                    if (modifiedEntity != Entity.Null && EntityManager.Exists(modifiedEntity))
-                    {
-                        AddMarkerIfMissing<Deleted>(modifiedEntity);
-                    }
-
-                    continue;
-                }
-
-                m_KeptTrafficConnections.Add(existing);
-            }
-
-            trafficApi.ClearBuffer(modifiedBuffer);
-            for (int i = 0; i < m_KeptTrafficConnections.Count; i++)
-            {
-                trafficApi.AddBufferElement(modifiedBuffer, m_KeptTrafficConnections[i]);
-            }
+            stats.RemovedExisting = RemoveTrafficBufferSourcesForRewrite(
+                trafficApi,
+                modifiedBuffer,
+                rewriteSourceKeys);
 
             for (int i = 0; i < m_UturnCleanupSourcePlans.Count; i++)
             {
@@ -295,13 +226,13 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
 
             trafficApi.EnsureModifiedConnectionsTag(EntityManager, request.SplitNode);
             MarkForLaneRebuild(request);
-            stats.Reason = allowRewriteWithoutStaleUturns ? "okSnapshotOnlyMandatoryRewriteAfterRoadSkip" : "okSnapshotOnly";
+            stats.Reason = "okSnapshotOnly";
             if (stats.MissingTrafficSnapshotSources > 0 || stats.MissingGeneratedBufferSources > 0)
             {
                 stats.Reason += "Partial";
             }
 
-            Mod.LogDiagnostic($"[SplitLaneConnectionFix] Wrote cleanup-only Traffic U-turn suppression splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(outerEdge)} pocketEdge={FormatEntity(request.PocketEdge)} allowRewriteWithoutStaleUturns={allowRewriteWithoutStaleUturns} staleSourceLanes={stats.SourceLanes} rewriteSourceLanes={stats.RewriteSourceLanes} writtenSources={stats.WrittenSources} preservedNonUturn={stats.PreservedConnections} preservedTrafficSnapshot={stats.PreservedTrafficSnapshotConnections} trafficSnapshotSources={stats.TrafficSnapshotSourceLanes} missingTrafficSnapshotSources={stats.MissingTrafficSnapshotSources} missingGeneratedBufferSources={stats.MissingGeneratedBufferSources} runtimeFallback=0 runtimeFallbackSuppressed={stats.RuntimeFallbackSuppressedConnections} unsafePreserved={stats.UnsafePreservedConnections} suppressedTrafficUturn={stats.SuppressedTrafficUturnConnections} preservedTrackConnections={stats.PreservedTrackConnections} trackWrittenConnections={stats.TrackWrittenConnections} trackOnlyTargets={stats.TrackOnlyTargetConnections} sharedTrackConnections={stats.SharedTrackConnections} emptySources={stats.EmptySources} normalizedMethods={stats.NormalizedMethods} invalidLoadValidation={stats.InvalidLoadValidationConnections} sanitizedLoadValidation={stats.SanitizedLoadValidationConnections} removedExisting={stats.RemovedExisting} trafficLoadValidation=({stats.LoadValidationDetail}) reason={reason} staleConnectors={FormatConnectorLanes(staleUturns)} runtimeConnectors={FormatConnectorLanes(m_ConnectorLanes)}.");
+            Mod.LogDiagnostic($"[SplitLaneConnectionFix] Wrote cleanup-only Traffic U-turn suppression splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(outerEdge)} pocketEdge={FormatEntity(request.PocketEdge)} allowRewriteWithoutStaleUturns=False staleSourceLanes={stats.SourceLanes} rewriteSourceLanes={stats.RewriteSourceLanes} writtenSources={stats.WrittenSources} preservedNonUturn={stats.PreservedConnections} preservedTrafficSnapshot={stats.PreservedTrafficSnapshotConnections} trafficSnapshotSources={stats.TrafficSnapshotSourceLanes} missingTrafficSnapshotSources={stats.MissingTrafficSnapshotSources} missingGeneratedBufferSources={stats.MissingGeneratedBufferSources} runtimeFallback=0 runtimeFallbackSuppressed={stats.RuntimeFallbackSuppressedConnections} unsafePreserved={stats.UnsafePreservedConnections} suppressedTrafficUturn={stats.SuppressedTrafficUturnConnections} preservedTrackConnections={stats.PreservedTrackConnections} trackWrittenConnections={stats.TrackWrittenConnections} trackOnlyTargets={stats.TrackOnlyTargetConnections} sharedTrackConnections={stats.SharedTrackConnections} emptySources={stats.EmptySources} normalizedMethods={stats.NormalizedMethods} invalidLoadValidation={stats.InvalidLoadValidationConnections} sanitizedLoadValidation={stats.SanitizedLoadValidationConnections} removedExisting={stats.RemovedExisting} trafficLoadValidation=({stats.LoadValidationDetail}) reason={reason} staleConnectors={FormatConnectorLanes(staleUturns)} runtimeConnectors={FormatConnectorLanes(m_ConnectorLanes)}.");
             return true;
         }
 

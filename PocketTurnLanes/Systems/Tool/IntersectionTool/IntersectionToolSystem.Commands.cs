@@ -1,59 +1,64 @@
 using System;
+using Game.Tools;
+using Unity.Entities;
 using Unity.Jobs;
+using static PocketTurnLanes.Systems.Tool.IntersectionTool.IntersectionToolLifecycle;
 
 namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 {
     public partial class IntersectionToolSystem
     {
-        private enum PendingToolCommand
+        internal void RequestToggleTool()
         {
-            None,
-            Enable,
-            Disable
+            QueuePendingToolCommand(m_Lifecycle.ToggleCommand, "ui toggle");
         }
 
-        private struct PendingToolCommandState
+        private bool SetToolEnabled(bool enabled)
         {
-            public PendingToolCommand Command;
-            public string Reason;
-            public bool SwitchToDefaultTool;
-            public bool DeferredFromToolChanged;
-            public string QueuedActiveTool;
-
-            public bool IsEmpty => Command == PendingToolCommand.None;
-
-            public string ProcessingReason => string.IsNullOrEmpty(Reason)
-                ? "tool disabled"
-                : Reason;
-
-            public string QueuedActiveToolOrDefault => string.IsNullOrEmpty(QueuedActiveTool)
-                ? "<null>"
-                : QueuedActiveTool;
-
-            public static PendingToolCommandState Create(
-                PendingToolCommand command,
-                string reason,
-                bool switchToDefaultTool,
-                bool deferredFromToolChanged,
-                string queuedActiveTool)
+            if (!m_Lifecycle.SetEnabled(enabled))
             {
-                return new PendingToolCommandState
-                {
-                    Command = command,
-                    Reason = reason,
-                    SwitchToDefaultTool = switchToDefaultTool,
-                    DeferredFromToolChanged = deferredFromToolChanged,
-                    QueuedActiveTool = queuedActiveTool
-                };
+                return false;
+            }
+
+            ToolEnabledChanged?.Invoke(enabled);
+            return true;
+        }
+
+        private void ToolChanged(ToolBaseSystem system)
+        {
+            if (system != this && IsToolEnabled)
+            {
+                string activeToolId = system?.toolID ?? "<null>";
+                string reason = $"active tool changed to {activeToolId}";
+                QueuePendingToolCommand(PendingToolCommand.Disable, reason, false, true);
+                Mod.LogEssential($"[IntersectionTool] Deferred cleanup because active tool changed to {activeToolId}; cleanup will run during tool update cleanup runner. {GetToolExitSnapshot()}");
             }
         }
 
-        internal void RequestToggleTool()
+        private void SetVanillaMutationSystemsEnabled(bool enabled)
         {
-            PendingToolCommand command = IsToolEnabled
-                ? PendingToolCommand.Disable
-                : PendingToolCommand.Enable;
-            QueuePendingToolCommand(command, "ui toggle");
+            if (m_ValidationSystem != null)
+            {
+                m_ValidationSystem.Enabled = enabled;
+            }
+
+            if (m_NodeReductionSystem != null)
+            {
+                m_NodeReductionSystem.Enabled = enabled;
+            }
+        }
+
+        private void EnsureVanillaMutationSystemsDisabled()
+        {
+            bool validationWasEnabled = m_ValidationSystem != null && m_ValidationSystem.Enabled;
+            bool nodeReductionWasEnabled = m_NodeReductionSystem != null && m_NodeReductionSystem.Enabled;
+            if (!validationWasEnabled && !nodeReductionWasEnabled)
+            {
+                return;
+            }
+
+            SetVanillaMutationSystemsEnabled(false);
+            Mod.LogEssential($"[IntersectionTool] Vanilla mutation systems were enabled while the tool was active; disabled again to keep split/replacement previews isolated validationWasEnabled={validationWasEnabled} nodeReductionWasEnabled={nodeReductionWasEnabled}.");
         }
 
         private void EnableTool()
@@ -64,11 +69,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 SetVanillaMutationSystemsEnabled(false);
                 Mod.LogEssential("[IntersectionTool] Enabled.");
             }
-        }
-
-        private void DisableTool()
-        {
-            DisableTool(m_LastToolUpdateJobHandle, "tool disabled");
         }
 
         private JobHandle DisableTool(JobHandle inputDeps, string reason)
@@ -111,24 +111,23 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return;
             }
 
-            m_PendingToolCommandState = PendingToolCommandState.Create(
+            PendingToolCommandState pending = PendingToolCommandState.Create(
                 command,
                 reason,
                 switchToDefaultTool,
                 deferredFromToolChanged,
                 m_ToolSystem?.activeTool?.toolID ?? "<null>");
-            Mod.LogDiagnostic($"[IntersectionTool] Queued tool command command={command} reason={reason} switchToDefaultTool={switchToDefaultTool} deferredFromToolChanged={deferredFromToolChanged} isEnabled={IsToolEnabled} activeTool={m_PendingToolCommandState.QueuedActiveToolOrDefault} {GetToolExitSnapshot()}.");
+            m_Lifecycle.Queue(pending);
+            Mod.LogDiagnostic($"[IntersectionTool] Queued tool command command={command} reason={reason} switchToDefaultTool={switchToDefaultTool} deferredFromToolChanged={deferredFromToolChanged} isEnabled={IsToolEnabled} activeTool={pending.QueuedActiveToolOrDefault} {GetToolExitSnapshot()}.");
         }
 
         private bool ProcessPendingToolCommand(ref JobHandle result)
         {
-            PendingToolCommandState pendingCommand = m_PendingToolCommandState;
-            if (pendingCommand.IsEmpty)
+            if (!m_Lifecycle.TryTake(out PendingToolCommandState pendingCommand))
             {
                 return false;
             }
 
-            m_PendingToolCommandState = default;
             Mod.LogDiagnostic($"[IntersectionTool] Processing queued tool command command={pendingCommand.Command} reason={pendingCommand.ProcessingReason} switchToDefaultTool={pendingCommand.SwitchToDefaultTool} deferredFromToolChanged={pendingCommand.DeferredFromToolChanged} queuedActiveTool={pendingCommand.QueuedActiveToolOrDefault} currentActiveTool={m_ToolSystem?.activeTool?.toolID ?? "<null>"} isEnabled={IsToolEnabled} {GetToolExitSnapshot()}.");
 
             if (pendingCommand.Command == PendingToolCommand.Enable)
@@ -147,15 +146,11 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 
         internal void ProcessDeferredToolChangedCleanupFromToolUpdate()
         {
-            PendingToolCommandState pendingCommand = m_PendingToolCommandState;
-            if (pendingCommand.IsEmpty ||
-                pendingCommand.Command != PendingToolCommand.Disable ||
-                !pendingCommand.DeferredFromToolChanged)
+            if (!m_Lifecycle.TryTakeDeferredDisable(out PendingToolCommandState pendingCommand))
             {
                 return;
             }
 
-            m_PendingToolCommandState = default;
             Mod.LogDiagnostic($"[IntersectionTool] Processing deferred active-tool cleanup from tool update cleanup runner reason={pendingCommand.ProcessingReason} queuedActiveTool={pendingCommand.QueuedActiveToolOrDefault} currentActiveTool={m_ToolSystem?.activeTool?.toolID ?? "<null>"} isEnabled={IsToolEnabled} {GetToolExitSnapshot()}.");
 
             JobHandle result = m_LastToolUpdateJobHandle;
@@ -177,6 +172,62 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     pendingCommand.SwitchToDefaultTool);
                 Mod.LogException(ex, $"[IntersectionTool] Failed during deferred active-tool cleanup from tool update cleanup runner; forced tool state disabled. queuedActiveTool={pendingCommand.QueuedActiveToolOrDefault} currentActiveTool={m_ToolSystem?.activeTool?.toolID ?? "<null>"} {forcedDetail}");
             }
+        }
+
+        private JobHandle ClearDefinitionsAndResetForToolExit(
+            JobHandle inputDeps, string reason, bool switchToDefaultTool, out string detail)
+        {
+            return ResetForToolExit(inputDeps, reason, switchToDefaultTool, destroyDefinitions: true, out detail);
+        }
+
+        private string ResetToolStateForExitWithoutDefinitionDestroy(string reason, bool switchToDefaultTool)
+        {
+            ResetForToolExit(default, reason, switchToDefaultTool, destroyDefinitions: false, out string detail);
+            return detail;
+        }
+
+        private JobHandle ResetForToolExit(
+            JobHandle result, string reason, bool switchToDefaultTool, bool destroyDefinitions, out string detail)
+        {
+            Entity previousHover = m_HoveredIntersection;
+            Entity previousPreview = m_PreviewIntersection;
+            Entity previousPreviewEdge = m_PreviewEdge;
+            int previousPreviewEdges = m_PreviewEdgeCount;
+            bool hadPreviewState = HasPreviewState();
+            bool wasEnabled = IsToolEnabled;
+            int definitionCountBefore = CalculateEntityCountSafe(m_DefinitionQuery);
+            int replacementDefinitionCountBefore = CalculateEntityCountSafe(m_ReplacementPreviewDefinitionQuery);
+
+            applyMode = ApplyMode.Clear;
+            if (destroyDefinitions)
+            {
+                result = DestroyToolDefinitions(result);
+            }
+            else
+            {
+                // World disposal and failed deferred cleanup cannot create a ToolOutputBarrier buffer.
+                m_Lifecycle.ClearPending();
+                m_ClearSplitDefinitions = false;
+            }
+
+            UpdateHoveredIntersection(Entity.Null);
+            m_OverlaySystem?.Clear();
+            ResetPreviewState();
+
+            bool toolStateChanged = SetToolEnabled(false);
+            bool switchedToDefaultTool = false;
+            if (switchToDefaultTool &&
+                m_ToolSystem != null &&
+                m_ToolSystem.activeTool == this)
+            {
+                m_ToolSystem.activeTool = m_DefaultToolSystem;
+                switchedToDefaultTool = true;
+            }
+
+            SetVanillaMutationSystemsEnabled(true);
+
+            detail = $"reason={reason} wasEnabled={wasEnabled} toolStateChanged={toolStateChanged} switchedToDefaultTool={switchedToDefaultTool} hadPreviewState={hadPreviewState} definitionCountBefore={definitionCountBefore} replacementPreviewDefinitionCountBefore={replacementDefinitionCountBefore} previousHover={FormatEntity(previousHover)} previousPreview={FormatEntity(previousPreview)} previousPreviewEdge={FormatEntity(previousPreviewEdge)} previousPreviewEdges={previousPreviewEdges}";
+            return result;
         }
 
         private string GetToolExitSnapshot()

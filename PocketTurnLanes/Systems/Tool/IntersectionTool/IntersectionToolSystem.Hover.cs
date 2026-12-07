@@ -132,21 +132,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             return false;
         }
 
-        private bool IsValidNode(Entity entity)
-        {
-            if (entity == Entity.Null || !EntityManager.Exists(entity))
-            {
-                return false;
-            }
-
-            if (!EntityManager.HasComponent<Node>(entity) || EntityManager.HasComponent<Roundabout>(entity))
-            {
-                return false;
-            }
-
-            return EntityManager.TryGetBuffer(entity, true, out DynamicBuffer<ConnectedEdge> connectedEdges) && connectedEdges.Length >= 2;
-        }
-
         private void UpdateHoveredIntersection(Entity entity)
         {
             if (entity == m_HoveredIntersection)

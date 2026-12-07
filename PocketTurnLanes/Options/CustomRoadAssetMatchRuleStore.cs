@@ -81,69 +81,26 @@ namespace PocketTurnLanes.Options
             }
 
             sourceFeatures = CustomRoadAssetSourceFeatureUtility.Normalize(sourceFeatures);
-            bool hasReverse = (sourceFeatures & CustomRoadAssetSourceFeatures.Reverse) != 0;
-            bool hasTram = (sourceFeatures & CustomRoadAssetSourceFeatures.Tram) != 0;
-            bool hasPublicTransport = (sourceFeatures & CustomRoadAssetSourceFeatures.PublicTransport) != 0;
-
             TryAddCandidateRule(rules, sourcePrefabName, sourceFeatures);
-            if (hasReverse)
-            {
-                if (hasTram && hasPublicTransport)
-                {
-                    TryAddCandidateRule(
-                        rules,
-                        sourcePrefabName,
-                        CustomRoadAssetSourceFeatures.Reverse |
-                        CustomRoadAssetSourceFeatures.Tram |
-                        CustomRoadAssetSourceFeatures.PublicTransport);
-                }
-
-                if (hasTram)
-                {
-                    TryAddCandidateRule(
-                        rules,
-                        sourcePrefabName,
-                        CustomRoadAssetSourceFeatures.Reverse |
-                        CustomRoadAssetSourceFeatures.Tram);
-                }
-
-                if (hasPublicTransport)
-                {
-                    TryAddCandidateRule(
-                        rules,
-                        sourcePrefabName,
-                        CustomRoadAssetSourceFeatures.Reverse |
-                        CustomRoadAssetSourceFeatures.PublicTransport);
-                }
-
-                TryAddCandidateRule(rules, sourcePrefabName, CustomRoadAssetSourceFeatures.Reverse);
-                return rules;
-            }
-
-            if (hasTram && hasPublicTransport)
+            CustomRoadAssetSourceFeatures orientation =
+                sourceFeatures & CustomRoadAssetSourceFeatures.Reverse;
+            if ((sourceFeatures & CustomRoadAssetSourceFeatures.Tram) != 0)
             {
                 TryAddCandidateRule(
                     rules,
                     sourcePrefabName,
-                    CustomRoadAssetSourceFeatures.Tram |
-                    CustomRoadAssetSourceFeatures.PublicTransport);
+                    orientation | CustomRoadAssetSourceFeatures.Tram);
             }
 
-            if (hasTram)
+            if ((sourceFeatures & CustomRoadAssetSourceFeatures.PublicTransport) != 0)
             {
-                TryAddCandidateRule(rules, sourcePrefabName, CustomRoadAssetSourceFeatures.Tram);
+                TryAddCandidateRule(
+                    rules,
+                    sourcePrefabName,
+                    orientation | CustomRoadAssetSourceFeatures.PublicTransport);
             }
 
-            if (hasPublicTransport)
-            {
-                TryAddCandidateRule(rules, sourcePrefabName, CustomRoadAssetSourceFeatures.PublicTransport);
-            }
-
-            if (sourceFeatures != CustomRoadAssetSourceFeatures.None)
-            {
-                TryAddCandidateRule(rules, sourcePrefabName, CustomRoadAssetSourceFeatures.None);
-            }
-
+            TryAddCandidateRule(rules, sourcePrefabName, orientation);
             return rules;
         }
 

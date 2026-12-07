@@ -20,8 +20,6 @@ namespace PocketTurnLanes.Tool.Traffic
         public int PreservationNonRoadConnections;
         public int PreservationUnsafeConnections;
         public int PreservationTrackConnections;
-        public int PreservationTrackOnlyTargets;
-        public int PreservationSharedTrackConnections;
         public int StaleUturnConnections;
         public TrafficPlanAuditStats AuditStats;
     }

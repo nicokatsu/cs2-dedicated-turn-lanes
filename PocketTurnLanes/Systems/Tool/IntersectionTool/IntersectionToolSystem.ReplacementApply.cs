@@ -207,8 +207,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     out Entity pocketEdge,
                     out Entity splitNode,
                     out float splitNodeDistance,
-                    out float lengthError,
-                    true))
+                    out float lengthError))
             {
                 return false;
             }
@@ -247,11 +246,10 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 
         private bool TryFindPocketEdge(
             SplitCandidate candidate,
-            out Entity pocketEdge,
-            out Entity splitNode,
-            out float splitNodeDistance,
-            out float lengthError,
-            bool allowOriginalEdgeAsPocket = false)
+                out Entity pocketEdge,
+                out Entity splitNode,
+                out float splitNodeDistance,
+                out float lengthError)
         {
             pocketEdge = Entity.Null;
             splitNode = Entity.Null;
@@ -272,8 +270,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             for (int i = 0; i < connectedEdges.Length; i++)
             {
                 Entity edgeEntity = connectedEdges[i].m_Edge;
-                if ((edgeEntity == candidate.Edge && !allowOriginalEdgeAsPocket) ||
-                    !IsRoadEdge(edgeEntity) ||
+                if (!IsRoadEdge(edgeEntity) ||
                     !EntityManager.TryGetComponent(edgeEntity, out Edge edge) ||
                     !EntityManager.TryGetComponent(edgeEntity, out Curve curve) ||
                     !EntityManager.TryGetComponent(edgeEntity, out PrefabRef prefabRef))
@@ -319,7 +316,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 selection.NodeDistance > SplitNodePositionTolerance ||
                 selection.LengthError > PocketEdgeLengthTolerance)
             {
-                Mod.LogDiagnostic($"[IntersectionTool] Cannot find generated pocket edge original={FormatEntity(candidate.Edge)} sourcePrefab={GetPrefabNameFromPrefab(candidate.SourcePrefab)} targetPrefab={GetPrefabNameFromPrefab(candidate.TargetPrefab)} node={FormatEntity(candidate.Node)} expectedSplit=({candidate.HitPosition.x:0.##},{candidate.HitPosition.y:0.##},{candidate.HitPosition.z:0.##}) expectedDistance={candidate.SplitDistance:0.##}m scanned={scannedCount} sourceOrTargetPrefabMatches={prefabMatchCount} allowOriginal={allowOriginalEdgeAsPocket} bestRejectedEdge={FormatEntity(bestRejected.Edge)} bestRejectedNodeDistance={FormatMeters(bestRejected.NodeDistance)} bestRejectedLengthError={FormatMeters(bestRejected.LengthError)}.");
+                Mod.LogDiagnostic($"[IntersectionTool] Cannot find generated pocket edge original={FormatEntity(candidate.Edge)} sourcePrefab={GetPrefabNameFromPrefab(candidate.SourcePrefab)} targetPrefab={GetPrefabNameFromPrefab(candidate.TargetPrefab)} node={FormatEntity(candidate.Node)} expectedSplit=({candidate.HitPosition.x:0.##},{candidate.HitPosition.y:0.##},{candidate.HitPosition.z:0.##}) expectedDistance={candidate.SplitDistance:0.##}m scanned={scannedCount} sourceOrTargetPrefabMatches={prefabMatchCount} allowOriginal=True bestRejectedEdge={FormatEntity(bestRejected.Edge)} bestRejectedNodeDistance={FormatMeters(bestRejected.NodeDistance)} bestRejectedLengthError={FormatMeters(bestRejected.LengthError)}.");
                 return false;
             }
 

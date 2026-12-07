@@ -141,7 +141,7 @@ namespace PocketTurnLanes.Tool.Traffic
                 if (math.abs(laneDelta) <= 0.0001f ||
                     laneDelta > 0f != sourceDelta > 0f)
                 {
-                    detail = $"source run lateral not ordered lanes={FormatSourceRun(sourceRun)}";
+                    detail = $"source run lateral not ordered lanes={TrafficRepairDiagnosticFormat.FormatCenterSourceRun(sourceRun)}";
                     return false;
                 }
             }
@@ -154,7 +154,7 @@ namespace PocketTurnLanes.Tool.Traffic
                 CenterLaneMovementSummary summary = sourceRun[i];
                 if (summary.Straight.Count != 1)
                 {
-                    detail = $"straight count invalid lane={summary.SourceEndpoint.LaneIndex} count={summary.Straight.Count} sourceRun={FormatSourceRun(sourceRun)}";
+                    detail = $"straight count invalid lane={summary.SourceEndpoint.LaneIndex} count={summary.Straight.Count} sourceRun={TrafficRepairDiagnosticFormat.FormatCenterSourceRun(sourceRun)}";
                     return false;
                 }
 
@@ -172,7 +172,7 @@ namespace PocketTurnLanes.Tool.Traffic
                 }
                 else if (straight.Connector.TargetEdge != targetEdge)
                 {
-                    detail = $"straight target edge mismatch lane={summary.SourceEndpoint.LaneIndex} target={FormatEntity(straight.Connector.TargetEdge)} expected={FormatEntity(targetEdge)} sourceRun={FormatSourceRun(sourceRun)}";
+                    detail = $"straight target edge mismatch lane={summary.SourceEndpoint.LaneIndex} target={FormatEntity(straight.Connector.TargetEdge)} expected={FormatEntity(targetEdge)} sourceRun={TrafficRepairDiagnosticFormat.FormatCenterSourceRun(sourceRun)}";
                     return false;
                 }
 
@@ -204,7 +204,7 @@ namespace PocketTurnLanes.Tool.Traffic
             {
                 if (targetOrders[i] != targetOrders[i + 1] + expectedTargetShift)
                 {
-                    detail = $"straight target order gap ownerLane={sourceRun[i + 1].SourceEndpoint.LaneIndex} order={targetOrders[i]} nextOwnerLane={sourceRun[i + 2].SourceEndpoint.LaneIndex} nextOrder={targetOrders[i + 1]} expectedShift={expectedTargetShift} targets={FormatLaneOrder(targetEndpoints)} sourceRun={FormatSourceRun(sourceRun)}";
+                    detail = $"straight target order gap ownerLane={sourceRun[i + 1].SourceEndpoint.LaneIndex} order={targetOrders[i]} nextOwnerLane={sourceRun[i + 2].SourceEndpoint.LaneIndex} nextOrder={targetOrders[i + 1]} expectedShift={expectedTargetShift} targets={FormatLaneOrder(targetEndpoints)} sourceRun={TrafficRepairDiagnosticFormat.FormatCenterSourceRun(sourceRun)}";
                     return false;
                 }
             }
@@ -219,7 +219,7 @@ namespace PocketTurnLanes.Tool.Traffic
                     straightTemplate.TargetEndpoint));
             }
 
-            detail = $"sourceRun=({FormatSourceRun(sourceRun)}) straightRunCascade targetEdge={FormatEntity(targetEdge)} targetOrders=({FormatTargetOrders(sourceRun, targetOrders)}) expectedShift={expectedTargetShift} straightRewrites=({FormatStraightRewrites(straightRewrites)})";
+            detail = $"sourceRun=({TrafficRepairDiagnosticFormat.FormatCenterSourceRun(sourceRun)}) straightRunCascade targetEdge={FormatEntity(targetEdge)} targetOrders=({FormatTargetOrders(sourceRun, targetOrders)}) expectedShift={expectedTargetShift} straightRewrites=({TrafficRepairDiagnosticFormat.FormatCenterStraightRewrites(straightRewrites)})";
             return true;
         }
 
@@ -339,23 +339,6 @@ namespace PocketTurnLanes.Tool.Traffic
             return true;
         }
 
-        private static string FormatSourceRun(IReadOnlyList<CenterLaneMovementSummary> sourceRun)
-        {
-            if (sourceRun == null || sourceRun.Count == 0)
-            {
-                return "<none>";
-            }
-
-            List<string> lanes = new List<string>(sourceRun.Count);
-            for (int i = 0; i < sourceRun.Count; i++)
-            {
-                CenterLaneMovementSummary summary = sourceRun[i];
-                lanes.Add($"{summary.SourceEndpoint.LaneIndex}@{i}:small={summary.SmallTurn.Count},straight={summary.Straight.Count},big={summary.BigTurn.Count},other={summary.Other.Count}");
-            }
-
-            return string.Join("|", lanes);
-        }
-
         private static string FormatTargetOrders(
             IReadOnlyList<CenterLaneMovementSummary> sourceRun,
             IReadOnlyList<int> targetOrders)
@@ -376,23 +359,6 @@ namespace PocketTurnLanes.Tool.Traffic
             }
 
             return string.Join(",", orders);
-        }
-
-        private static string FormatStraightRewrites(IReadOnlyList<CenterStraightRewrite> straightRewrites)
-        {
-            if (straightRewrites == null || straightRewrites.Count == 0)
-            {
-                return "<none>";
-            }
-
-            List<string> rewrites = new List<string>(straightRewrites.Count);
-            for (int i = 0; i < straightRewrites.Count; i++)
-            {
-                CenterStraightRewrite rewrite = straightRewrites[i];
-                rewrites.Add($"{rewrite.SourceLane.SourceEndpoint.LaneIndex}->{FormatEntity(rewrite.TargetEndpoint.Edge)}:{rewrite.TargetEndpoint.LaneIndex}/templateSource={rewrite.StraightTemplate.SourceEndpoint.LaneIndex}");
-            }
-
-            return string.Join(",", rewrites);
         }
 
         private static string FormatLaneOrder(IReadOnlyList<LaneEndpoint> lanes)

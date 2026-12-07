@@ -109,3 +109,25 @@ Check ($build.Invoke($null, $arguments) -and $arguments[-3].Length -eq 2) 'Ordin
 $source.RestrictedCarTypes = [Game.Vehicles.CarTypes]::PersonalCar
 $sources[0] = $source
 Check (!$build.Invoke($null, $arguments)) 'No branch from restricted lane'
+
+$classifier = ToolType 'PrefabMatching.CustomRoadAssetSourceFeatureClassifier'
+$runtime = $classifier.GetMethod('GetRuntimeFeatures')
+$tram = Profile 2 1
+$tram.TramTrackCounts = Counts 1 0
+$tram.PublicTransportTramCounts = Counts 1 0
+Check ([int]$runtime.Invoke($null, @($tram, $tram.RoadCounts, $false)) -eq 3) 'Forward tram and public transport'
+Check ([int]$runtime.Invoke($null, @($tram, $tram.RoadCounts, $true)) -eq 7) 'Reverse asymmetric source adds reverse bit'
+Check ([int]$runtime.Invoke($null, @($tram, (Counts 2 2), $true)) -eq 3) 'Symmetric road has no reverse bit'
+
+$factory = (ToolType 'PrefabMatching.ReplacementPrefabMatcher').GetMethod(
+    'CreateSourceReplacementContext', [Reflection.BindingFlags]'NonPublic,Static')
+$independent = Profile 2 1
+$independent.IndependentTramCounts = Counts 1 0
+$independent.TramTrackCounts = Counts 1 0
+$context = $factory.Invoke($null, @($null, $null, $null, $null, $false, '', $false, $independent, $false, $null, $false))
+Check ($context.DesiredCounts.Forward -eq 3 -and $context.OriginalEffectiveCounts.Forward -eq 3 -and
+       $context.DesiredEffectiveCounts.Forward -eq 4) 'Independent tram added only to effective counts'
+Check (!$context.HasUpgraded -and $context.TramUpgradeFlags.m_Left -eq [Game.Prefabs.CompositionFlags+Side]::PrimaryTrack) 'Synthesized tram flags do not mark road upgraded'
+$startContext = $factory.Invoke($null, @($null, $null, $null, $null, $false, '', $true, $independent, $true, $null, $true))
+Check ($startContext.HasUpgraded -and $startContext.DesiredCounts.Backward -eq 2 -and
+       $startContext.CarRequirement.Equals($structural)) 'Start side structural check preserves upgrade and bypasses car requirement'

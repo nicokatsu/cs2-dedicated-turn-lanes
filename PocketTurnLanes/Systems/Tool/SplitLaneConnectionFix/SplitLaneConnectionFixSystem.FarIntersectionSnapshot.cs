@@ -273,7 +273,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 }
             }
 
-            string countDiagnostics = FormatCenterTurnDiagnostics(
+            string countDiagnostics = TrafficRepairDiagnosticFormat.FormatCenterTurnDiagnostics(
                 selectedTargets,
                 leftCounts,
                 rightCounts,
@@ -568,34 +568,10 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 return false;
             }
 
-            m_KeptTrafficConnections.Clear();
-            int originalLength = trafficApi.GetBufferLength(modifiedBuffer);
-            for (int i = 0; i < originalLength; i++)
-            {
-                object existing = trafficApi.GetBufferItem(modifiedBuffer, i);
-                SourceLaneKey existingKey = new SourceLaneKey(
-                    trafficApi.GetModifiedConnectionEdge(existing),
-                    trafficApi.GetModifiedConnectionLaneIndex(existing));
-                Entity modifiedEntity = trafficApi.GetModifiedConnectionEntity(existing);
-                if (rewriteSourceKeys.Contains(existingKey))
-                {
-                    removedExisting++;
-                    if (modifiedEntity != Entity.Null && EntityManager.Exists(modifiedEntity))
-                    {
-                        AddMarkerIfMissing<Deleted>(modifiedEntity);
-                    }
-
-                    continue;
-                }
-
-                m_KeptTrafficConnections.Add(existing);
-            }
-
-            trafficApi.ClearBuffer(modifiedBuffer);
-            for (int i = 0; i < m_KeptTrafficConnections.Count; i++)
-            {
-                trafficApi.AddBufferElement(modifiedBuffer, m_KeptTrafficConnections[i]);
-            }
+            removedExisting = RemoveTrafficBufferSourcesForRewrite(
+                trafficApi,
+                modifiedBuffer,
+                rewriteSourceKeys);
 
             for (int i = 0; i < sourcesToWrite.Count; i++)
             {
@@ -709,7 +685,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 hasSnapshotEndpoint,
                 snapshotLateral,
                 snapshotOrder,
-                FormatLaneOrder,
                 out endpoint,
                 out detail);
         }

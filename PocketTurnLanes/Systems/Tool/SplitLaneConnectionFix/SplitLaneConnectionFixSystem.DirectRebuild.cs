@@ -102,20 +102,9 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             }
 
             CollectStaleSplitNodeUturnConnectorLanes(request.SplitNode, request.OuterEdge, request.PocketEdge, subLanes, m_StaleConnectorLanes);
-            if (m_StaleConnectorLanes.Count > 0 && !s_EnableRuntimeStaleUturnDirectDeletion)
+            if (m_StaleConnectorLanes.Count > 0)
             {
                 Mod.LogDiagnostic($"[SplitLaneConnectionFix] Skipped direct runtime stale U-turn connector deletion after road rebuild splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(request.OuterEdge)} pocketEdge={FormatEntity(request.PocketEdge)} staleUturnCount={m_StaleConnectorLanes.Count} reason={RuntimeStaleUturnDirectDeletionDisabledReason} connectors={FormatConnectorLanes(m_StaleConnectorLanes)}.");
-            }
-            else
-            {
-                for (int i = 0; i < m_StaleConnectorLanes.Count; i++)
-                {
-                    ConnectorLane connector = m_StaleConnectorLanes[i];
-                    QueueDeleteConnector(connector.Entity);
-                    m_RemoveSubLaneIndexes.Add(connector.SubLaneIndex);
-                    stats.Deleted++;
-                    stats.DeletedUturn++;
-                }
             }
 
             m_RemoveSubLaneIndexes.Sort();
@@ -143,192 +132,77 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 MarkUpdatedIfExists(request.PocketEdge);
             }
 
-            Mod.LogDiagnostic($"[SplitLaneConnectionFix] Direct rebuild result splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(request.OuterEdge)} pocketEdge={FormatEntity(request.PocketEdge)} mode={request.Mode} expected={FormatMappings(request.Mappings)} reverseExpected={FormatMappings(request.ReverseMappings)} staleUturn={m_StaleConnectorLanes.Count} reverseReason={reverseReason} kept={stats.Kept} cloned={stats.Cloned} deleted={stats.Deleted} deletedUturn={stats.DeletedUturn} updated={stats.Updated}.");
+            Mod.LogDiagnostic($"[SplitLaneConnectionFix] Direct rebuild result splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(request.OuterEdge)} pocketEdge={FormatEntity(request.PocketEdge)} mode={request.Mode} expected={FormatMappings(request.Mappings)} reverseExpected={FormatMappings(request.ReverseMappings)} staleUturn={m_StaleConnectorLanes.Count} reverseReason={reverseReason} kept={stats.Kept} cloned={stats.Cloned} deleted={stats.Deleted} deletedUturn=0 updated={stats.Updated}.");
             return true;
         }
 
-        private bool TryPreflightRebuildConnectorDirection(
-            Request request,
-            DynamicBuffer<SubLane> subLanes,
-            RoadDirectionPlan direction,
-            int nextNodeLaneIndex,
-            out int missingCloneCount,
-            out string reason)
+        private struct RebuildDirectionCheck
         {
-            return TryPreflightRebuildConnectorDirection(
-                request,
-                subLanes,
-                direction.Mappings,
-                direction.SourceLanes,
-                direction.TargetLanes,
-                direction.SourceEdge,
-                direction.TargetEdge,
-                direction.Label,
-                nextNodeLaneIndex,
-                out missingCloneCount,
-                out reason);
+            public TrafficRebuildValidator Validator;
+            public HashSet<ConnectionKey> Expected;
+            public int ExistingCount;
+            public int MissingCloneCount;
         }
 
         private bool TryPreflightRebuildConnectorDirection(
-            Request request,
-            DynamicBuffer<SubLane> subLanes,
-            LaneMapping[] mappings,
-            LaneEndpoint[] sourceLanes,
-            LaneEndpoint[] targetLanes,
-            Entity sourceEdge,
-            Entity targetEdge,
-            string direction,
-            int nextNodeLaneIndex,
-            out int missingCloneCount,
-            out string reason)
+            Request request, DynamicBuffer<SubLane> subLanes, in RoadDirectionPlan direction,
+            int nextNodeLaneIndex, out int missingCloneCount, out string reason)
         {
-            missingCloneCount = 0;
-            reason = string.Empty;
-            if (mappings == null || mappings.Length == 0)
+            bool ready = TryCheckRebuildDirection(request, subLanes, direction, nextNodeLaneIndex,
+                out RebuildDirectionCheck check, out reason);
+            missingCloneCount = check.MissingCloneCount;
+            if (ready)
             {
-                reason = $"{direction} missing expected mappings";
+                reason = $"{direction.Label} preflight-ok expected={FormatConnectionSet(check.Expected)} existing={check.ExistingCount} missingClones={missingCloneCount}";
+            }
+
+            return ready;
+        }
+
+        private bool TryCheckRebuildDirection(
+            Request request, DynamicBuffer<SubLane> subLanes, in RoadDirectionPlan direction,
+            int nextNodeLaneIndex, out RebuildDirectionCheck check, out string reason)
+        {
+            check = default;
+            if (direction.Mappings == null || direction.Mappings.Length == 0)
+            {
+                reason = $"{direction.Label} missing expected mappings";
                 return false;
             }
 
-            HashSet<ConnectionKey> expected = TrafficConnectionKeySets.FromMappings(mappings);
-
-            CollectConnectorLanes(request.SplitNode, sourceEdge, targetEdge, subLanes, m_ConnectorLanes);
+            check.Expected = TrafficConnectionKeySets.FromMappings(direction.Mappings);
+            // Re-read on every pass. The shared scratch list is overwritten by the next direction.
+            CollectConnectorLanes(request.SplitNode, direction.SourceEdge, direction.TargetEdge, subLanes, m_ConnectorLanes);
             ExcludeRestrictedConnectors(request, m_ConnectorLanes);
             if (m_ConnectorLanes.Count == 0)
             {
-                reason = $"{direction} no existing connector lanes to use as templates sourceEdge={FormatEntity(sourceEdge)} targetEdge={FormatEntity(targetEdge)}";
+                reason = $"{direction.Label} no existing connector lanes to use as templates sourceEdge={FormatEntity(direction.SourceEdge)} targetEdge={FormatEntity(direction.TargetEdge)}";
                 return false;
             }
 
-            HashSet<ConnectionKey> existingKeys = TrafficConnectionKeySets.FromConnectors(m_ConnectorLanes);
-
-            for (int i = 0; i < mappings.Length; i++)
-            {
-                LaneMapping mapping = mappings[i];
-                ConnectionKey key = new ConnectionKey(mapping.SourceLaneIndex, mapping.TargetLaneIndex);
-                if (existingKeys.Contains(key))
-                {
-                    continue;
-                }
-
-                if (!TrafficLaneEndpointHelpers.TryFind(sourceLanes, mapping.SourceLaneIndex, out _) ||
-                    !TrafficLaneEndpointHelpers.TryFind(targetLanes, mapping.TargetLaneIndex, out _))
-                {
-                    reason = $"{direction} missing endpoint source={mapping.SourceLaneIndex} target={mapping.TargetLaneIndex}";
-                    return false;
-                }
-
-                if (!TryFindConnectorTemplate(mapping, out _))
-                {
-                    reason = $"{direction} missing clone template source={mapping.SourceLaneIndex} target={mapping.TargetLaneIndex}";
-                    return false;
-                }
-
-                missingCloneCount++;
-            }
-
-            if (nextNodeLaneIndex + missingCloneCount > ushort.MaxValue)
-            {
-                reason = $"{direction} node lane index exhausted next={nextNodeLaneIndex} missing={missingCloneCount}";
-                return false;
-            }
-
-            reason = $"{direction} preflight-ok expected={FormatConnectionSet(expected)} existing={existingKeys.Count} missingClones={missingCloneCount}";
-            return true;
+            check.Validator = new TrafficRebuildValidator(
+                direction.Label, direction.SourceLanes, direction.TargetLanes, m_ConnectorLanes);
+            return check.Validator.TryValidate(direction.Mappings, nextNodeLaneIndex,
+                out check.ExistingCount, out check.MissingCloneCount, out reason);
         }
 
         private bool TryRebuildConnectorDirection(
-            Request request,
-            DynamicBuffer<SubLane> subLanes,
-            RoadDirectionPlan direction,
-            ref int nextNodeLaneIndex,
-            ref DirectRebuildStats stats,
-            out string reason)
+            Request request, DynamicBuffer<SubLane> subLanes, in RoadDirectionPlan direction,
+            ref int nextNodeLaneIndex, ref DirectRebuildStats stats, out string reason)
         {
-            return TryRebuildConnectorDirection(
-                request,
-                subLanes,
-                direction.Mappings,
-                direction.SourceLanes,
-                direction.TargetLanes,
-                direction.SourceEdge,
-                direction.TargetEdge,
-                direction.Label,
-                ref nextNodeLaneIndex,
-                ref stats,
-                out reason);
-        }
-
-        private bool TryRebuildConnectorDirection(
-            Request request,
-            DynamicBuffer<SubLane> subLanes,
-            LaneMapping[] mappings,
-            LaneEndpoint[] sourceLanes,
-            LaneEndpoint[] targetLanes,
-            Entity sourceEdge,
-            Entity targetEdge,
-            string direction,
-            ref int nextNodeLaneIndex,
-            ref DirectRebuildStats stats,
-            out string reason)
-        {
-            reason = string.Empty;
-            if (mappings == null || mappings.Length == 0)
+            if (!TryCheckRebuildDirection(request, subLanes, direction, nextNodeLaneIndex,
+                    out RebuildDirectionCheck check, out reason))
             {
-                reason = $"{direction} missing expected mappings";
                 return false;
             }
 
-            HashSet<ConnectionKey> expected = TrafficConnectionKeySets.FromMappings(mappings);
-
-            CollectConnectorLanes(request.SplitNode, sourceEdge, targetEdge, subLanes, m_ConnectorLanes);
-            ExcludeRestrictedConnectors(request, m_ConnectorLanes);
-            if (m_ConnectorLanes.Count == 0)
-            {
-                reason = $"{direction} no existing connector lanes to use as templates sourceEdge={FormatEntity(sourceEdge)} targetEdge={FormatEntity(targetEdge)}";
-                return false;
-            }
-
-            HashSet<ConnectionKey> existingKeys = TrafficConnectionKeySets.FromConnectors(m_ConnectorLanes);
-
-            int missingCloneCount = 0;
-            for (int i = 0; i < mappings.Length; i++)
-            {
-                LaneMapping mapping = mappings[i];
-                ConnectionKey key = new ConnectionKey(mapping.SourceLaneIndex, mapping.TargetLaneIndex);
-                if (existingKeys.Contains(key))
-                {
-                    continue;
-                }
-
-                if (!TrafficLaneEndpointHelpers.TryFind(sourceLanes, mapping.SourceLaneIndex, out _) ||
-                    !TrafficLaneEndpointHelpers.TryFind(targetLanes, mapping.TargetLaneIndex, out _))
-                {
-                    reason = $"{direction} missing endpoint source={mapping.SourceLaneIndex} target={mapping.TargetLaneIndex}";
-                    return false;
-                }
-
-                if (!TryFindConnectorTemplate(mapping, out _))
-                {
-                    reason = $"{direction} missing clone template source={mapping.SourceLaneIndex} target={mapping.TargetLaneIndex}";
-                    return false;
-                }
-
-                missingCloneCount++;
-            }
-
-            if (nextNodeLaneIndex + missingCloneCount > ushort.MaxValue)
-            {
-                reason = $"{direction} node lane index exhausted next={nextNodeLaneIndex} missing={missingCloneCount}";
-                return false;
-            }
-
+            LaneMapping[] mappings = direction.Mappings;
             Dictionary<ConnectionKey, ConnectorLane> kept = new Dictionary<ConnectionKey, ConnectorLane>();
             for (int i = 0; i < m_ConnectorLanes.Count; i++)
             {
                 ConnectorLane connector = m_ConnectorLanes[i];
                 ConnectionKey key = new ConnectionKey(connector.SourceLaneIndex, connector.TargetLaneIndex);
-                if (expected.Contains(key) && !kept.ContainsKey(key))
+                if (check.Expected.Contains(key) && !kept.ContainsKey(key))
                 {
                     kept.Add(key, connector);
                     ClearUnsafeFlags(connector.Entity);
@@ -352,22 +226,15 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     continue;
                 }
 
-                if (!TrafficLaneEndpointHelpers.TryFind(sourceLanes, mapping.SourceLaneIndex, out LaneEndpoint source) ||
-                    !TrafficLaneEndpointHelpers.TryFind(targetLanes, mapping.TargetLaneIndex, out LaneEndpoint target))
+                if (!check.Validator.TryResolveClone(mapping, out LaneEndpoint source, out LaneEndpoint target,
+                        out ConnectorLane template, out reason))
                 {
-                    reason = $"{direction} missing endpoint source={mapping.SourceLaneIndex} target={mapping.TargetLaneIndex}";
-                    return false;
-                }
-
-                if (!TryFindConnectorTemplate(mapping, out ConnectorLane template))
-                {
-                    reason = $"{direction} missing clone template source={mapping.SourceLaneIndex} target={mapping.TargetLaneIndex}";
                     return false;
                 }
 
                 if (nextNodeLaneIndex > ushort.MaxValue)
                 {
-                    reason = $"{direction} node lane index exhausted next={nextNodeLaneIndex}";
+                    reason = $"{direction.Label} node lane index exhausted next={nextNodeLaneIndex}";
                     return false;
                 }
 
@@ -390,7 +257,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 stats.Updated++;
             }
 
-            reason = $"{direction} ok expected={FormatConnectionSet(expected)} existing={existingKeys.Count} kept={kept.Count} missingClones={missingCloneCount}";
+            reason = $"{direction.Label} ok expected={FormatConnectionSet(check.Expected)} existing={check.ExistingCount} kept={kept.Count} missingClones={check.MissingCloneCount}";
             return true;
         }
 
@@ -429,32 +296,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             AddMarkerIfMissing<Updated>(clone);
             Mod.LogDiagnostic($"[SplitLaneConnectionFix] Cloned connector lane clone={FormatEntity(clone)} template={FormatEntity(template.Entity)} splitNode={FormatEntity(request.SplitNode)} source={source.LaneIndex}/{FormatEntity(source.LaneEntity)} target={target.LaneIndex}/{FormatEntity(target.LaneEntity)} middleIndex={middleLaneIndex}.");
             return clone;
-        }
-
-        private bool TryFindConnectorTemplate(LaneMapping mapping, out ConnectorLane template)
-        {
-            for (int i = 0; i < m_ConnectorLanes.Count; i++)
-            {
-                ConnectorLane connector = m_ConnectorLanes[i];
-                if (connector.SourceLaneIndex == mapping.SourceLaneIndex)
-                {
-                    template = connector;
-                    return true;
-                }
-            }
-
-            for (int i = 0; i < m_ConnectorLanes.Count; i++)
-            {
-                ConnectorLane connector = m_ConnectorLanes[i];
-                if (connector.TargetLaneIndex == mapping.TargetLaneIndex)
-                {
-                    template = connector;
-                    return true;
-                }
-            }
-
-            template = m_ConnectorLanes[0];
-            return template.Entity != Entity.Null;
         }
 
         private static bool TryFindMappingEndpoint(Request request, Entity edge, int laneIndex, bool source, out LaneEndpoint lane)

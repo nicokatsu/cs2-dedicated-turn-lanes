@@ -20,7 +20,6 @@ import {
     hasSourceFeature,
     isSameOption,
     normalizeSourceFeatureMask,
-    normalizeSourceFeatureMaskForSource,
     sourceFeatureMasks,
 } from "./custom-road-asset-match-model";
 import styles from "./custom-road-asset-match-panel.module.scss";
@@ -331,7 +330,7 @@ function RoadAssetRuleMatch({ rule }: { rule: RoadAssetRule }): JSX.Element {
                 <RoadAssetRuleEndpoint option={rule.source} className={styles.ruleSourceEndpoint} />
             </div>
             <SourceFeatureIconRow
-                sourceFeatureMask={normalizeSourceFeatureMaskForSource(getRuleSourceFeatureMask(rule), rule.source)}
+                sourceFeatureMask={getRuleSourceFeatureMask(rule)}
                 className={styles.ruleFeatureLine}
             />
             <div className={styles.ruleTargetLine}>

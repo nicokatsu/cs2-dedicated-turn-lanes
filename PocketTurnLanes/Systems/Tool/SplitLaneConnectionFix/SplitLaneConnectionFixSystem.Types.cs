@@ -89,7 +89,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             if (direction == RoadDirection.Forward)
             {
                 return new RoadDirectionPlan(
-                    RoadDirection.Forward,
                     "forward",
                     "forward",
                     "forward-road",
@@ -104,7 +103,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
 
             string reverseLabel = GetReverseRoadDirectionLabel(request.Mode);
             return new RoadDirectionPlan(
-                RoadDirection.Reverse,
                 "reverse",
                 reverseLabel,
                 reverseLabel,
@@ -189,7 +187,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
 
         private readonly struct RoadDirectionPlan
         {
-            public readonly RoadDirection Direction;
             public readonly string Name;
             public readonly string Label;
             public readonly string StateLabel;
@@ -202,7 +199,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             public readonly string SkipReason;
 
             public RoadDirectionPlan(
-                RoadDirection direction,
                 string name,
                 string label,
                 string stateLabel,
@@ -214,7 +210,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 RoadDirectionState state,
                 string skipReason)
             {
-                Direction = direction;
                 Name = name;
                 Label = label;
                 StateLabel = stateLabel;
@@ -263,7 +258,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             public int Kept;
             public int Cloned;
             public int Deleted;
-            public int DeletedUturn;
             public int Updated;
             public string Reason;
         }

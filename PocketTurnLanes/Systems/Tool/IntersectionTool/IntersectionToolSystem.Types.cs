@@ -47,7 +47,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
         private struct NodeMergeDefinitionRequest
         {
             public Entity Prefab;
-            public Entity RemovedNode;
             public Entity StartNode;
             public Entity EndNode;
             public Bezier4x3 MergedCurve;
@@ -132,6 +131,14 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             LateHalfPocket
         }
 
+        private enum SplitRetryPreparationFailure
+        {
+            None,
+            AttemptsExhausted,
+            SplitPlanUnavailable,
+            InsufficientProgress
+        }
+
         private enum NodeMergeMode
         {
             SourcePrefabContinuation,
@@ -156,11 +163,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             public Upgraded TargetUpgrade;
             public float CurvePosition;
             public float3 HitPosition;
-            public float TargetDistance;
             public float TargetPocketLength;
             public float SplitDistance;
-            public float IntersectionDistance;
-            public float PocketDistance;
             public int OriginalForwardLanes;
             public int OriginalBackwardLanes;
             public int TargetForwardLanes;
@@ -188,15 +192,12 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             public float ShortEdgeLength;
             public float ContinuationEdgeLength;
             public float MergedLength;
-            public float ExpectedSplitPosition;
             public float ExpectedSplitDistance;
             public float ExpectedIntersectionDistance;
             public float ExpectedFarIntersectionDistance;
             public float ExpectedUsableLength;
             public float ExpectedPocketDistance;
-            public float ExpectedTargetDistance;
             public float ExpectedTargetPocketLength;
-            public float3 ExpectedHitPosition;
             public int OriginalForwardLanes;
             public int OriginalBackwardLanes;
             public int TargetForwardLanes;
@@ -252,7 +253,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             public bool InvertTarget;
             public bool HasTargetUpgrade;
             public Upgraded TargetUpgrade;
-            public float3 HitPosition;
             public int OriginalForwardLanes;
             public int OriginalBackwardLanes;
             public int TargetForwardLanes;

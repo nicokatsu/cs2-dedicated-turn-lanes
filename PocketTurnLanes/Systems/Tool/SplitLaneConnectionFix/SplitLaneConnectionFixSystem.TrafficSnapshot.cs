@@ -134,35 +134,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             return true;
         }
 
-        private object GetOrReplaceTrafficModifiedConnectionsBuffer(
-            TrafficApi trafficApi,
-            Entity node,
-            out int removedExisting)
-        {
-            removedExisting = 0;
-            object modifiedBuffer = trafficApi.GetOrAddModifiedLaneConnectionsBuffer(EntityManager, node);
-            if (modifiedBuffer == null)
-            {
-                return null;
-            }
-
-            int originalLength = trafficApi.GetBufferLength(modifiedBuffer);
-            for (int i = 0; i < originalLength; i++)
-            {
-                object existing = trafficApi.GetBufferItem(modifiedBuffer, i);
-                Entity modifiedEntity = trafficApi.GetModifiedConnectionEntity(existing);
-                if (modifiedEntity != Entity.Null && EntityManager.Exists(modifiedEntity))
-                {
-                    AddMarkerIfMissing<Deleted>(modifiedEntity);
-                }
-
-                removedExisting++;
-            }
-
-            trafficApi.ClearBuffer(modifiedBuffer);
-            return modifiedBuffer;
-        }
-
         private bool TryWriteTrafficSourceSnapshot(
             TrafficApi trafficApi,
             Entity ownerNode,
@@ -195,6 +166,44 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 source.SourceEdge,
                 modifiedConnectionEntity));
             return true;
+        }
+
+        private int RemoveTrafficBufferSourcesForRewrite(
+            TrafficApi trafficApi,
+            object modifiedBuffer,
+            HashSet<SourceLaneKey> rewriteSourceKeys)
+        {
+            m_KeptTrafficConnections.Clear();
+            int removedExisting = 0;
+            int originalLength = trafficApi.GetBufferLength(modifiedBuffer);
+            for (int i = 0; i < originalLength; i++)
+            {
+                object existing = trafficApi.GetBufferItem(modifiedBuffer, i);
+                SourceLaneKey existingKey = new SourceLaneKey(
+                    trafficApi.GetModifiedConnectionEdge(existing),
+                    trafficApi.GetModifiedConnectionLaneIndex(existing));
+                Entity modifiedEntity = trafficApi.GetModifiedConnectionEntity(existing);
+                if (rewriteSourceKeys.Contains(existingKey))
+                {
+                    removedExisting++;
+                    if (modifiedEntity != Entity.Null && EntityManager.Exists(modifiedEntity))
+                    {
+                        AddMarkerIfMissing<Deleted>(modifiedEntity);
+                    }
+
+                    continue;
+                }
+
+                m_KeptTrafficConnections.Add(existing);
+            }
+
+            trafficApi.ClearBuffer(modifiedBuffer);
+            for (int i = 0; i < m_KeptTrafficConnections.Count; i++)
+            {
+                trafficApi.AddBufferElement(modifiedBuffer, m_KeptTrafficConnections[i]);
+            }
+
+            return removedExisting;
         }
     }
 }

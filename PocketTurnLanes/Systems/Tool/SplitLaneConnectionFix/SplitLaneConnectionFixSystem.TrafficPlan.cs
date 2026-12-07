@@ -424,7 +424,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 }
 
                 TrafficMappingPlanMerge.AddOrMergeFinal(plan.BySource, mapping);
-                TrafficMappingPlanPreservation.CountTrackStats(plan, mapping.Method, targetEndpoint);
+                TrafficMappingPlanPreservation.CountTrackStats(plan, mapping.Method);
                 copied++;
                 if (mapping.IsUnsafe)
                 {

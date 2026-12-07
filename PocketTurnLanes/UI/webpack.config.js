@@ -32,7 +32,7 @@ const resolveMod = (env = {}) => {
 
   if (!channelDefaults) {
     throw new Error(
-      `Unsupported mod channel '${channel}'. Use 'Stable' or 'Alpha'.`
+      `Unsupported mod channel '${channel}'. Use 'Stable', 'Alpha', or 'Dev'.`
     );
   }
 
@@ -93,7 +93,6 @@ module.exports = (env = {}) => {
     externalsType: "window",
     externals: {
       react: "React",
-      "react-dom": "ReactDOM",
       "cs2/modding": "cs2/modding",
       "cs2/api": "cs2/api",
       "cs2/bindings": "cs2/bindings",
@@ -171,8 +170,6 @@ module.exports = (env = {}) => {
       new CSSPresencePlugin(),
       new webpack.DefinePlugin({
         __MOD_ID__: JSON.stringify(MOD.id),
-        __MOD_DISPLAY_NAME__: JSON.stringify(MOD.displayName),
-        __MOD_CHANNEL__: JSON.stringify(MOD.channel),
       }),
       createManifestPlugin(MOD),
       {

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Game.Pathfind;
@@ -72,7 +71,6 @@ namespace PocketTurnLanes.Tool.Traffic
             IReadOnlyList<TransitionConnectionSnapshotMapping> snapshotMappings,
             IReadOnlyList<LaneEndpoint> currentLanes,
             bool source,
-            Func<IReadOnlyList<LaneEndpoint>, string> formatLaneOrder,
             out Dictionary<int, LaneEndpoint> remap,
             out string detail,
             out string reason)
@@ -152,7 +150,7 @@ namespace PocketTurnLanes.Tool.Traffic
                         usedCurrentIndexes,
                         out LaneEndpoint currentLane))
                 {
-                    reason = $"no current lane for snapshotLane={snapshotLane.LaneIndex} rank={i} current={FormatLaneOrder(currentLanes, formatLaneOrder)}";
+                    reason = $"no current lane for snapshotLane={snapshotLane.LaneIndex} rank={i} current={TrafficLaneEndpointDiagnostics.FormatLaneOrder(currentLanes)}";
                     remap = null;
                     return false;
                 }
@@ -179,7 +177,6 @@ namespace PocketTurnLanes.Tool.Traffic
             bool hasSnapshotEndpoint,
             float snapshotLateral,
             int snapshotOrder,
-            Func<IReadOnlyList<LaneEndpoint>, string> formatLaneOrder,
             out LaneEndpoint endpoint,
             out string detail)
         {
@@ -225,7 +222,7 @@ namespace PocketTurnLanes.Tool.Traffic
                 }
             }
 
-            detail = $"laneMissing lane={snapshotLaneIndex} endpoints={FormatLaneOrder(endpoints, formatLaneOrder)}";
+            detail = $"laneMissing lane={snapshotLaneIndex} endpoints={TrafficLaneEndpointDiagnostics.FormatLaneOrder(endpoints)}";
             return false;
         }
 
@@ -272,13 +269,6 @@ namespace PocketTurnLanes.Tool.Traffic
 
             lane = orderedCurrent[bestIndex];
             return true;
-        }
-
-        private static string FormatLaneOrder(
-            IReadOnlyList<LaneEndpoint> endpoints,
-            Func<IReadOnlyList<LaneEndpoint>, string> formatLaneOrder)
-        {
-            return formatLaneOrder != null ? formatLaneOrder(endpoints) : "<none>";
         }
 
         private struct SnapshotLaneOrder
