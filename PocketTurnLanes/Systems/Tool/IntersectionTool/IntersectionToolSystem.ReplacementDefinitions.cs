@@ -29,6 +29,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             JobHandle createDefinitionJobHandle = new CreateReplacementDefinitionJob
             {
                 Request = request,
+                PreviewBatch = m_PreviewBatch,
                 ECB = m_ToolOutputBarrier.CreateCommandBuffer()
             }.Schedule(inputDeps);
 

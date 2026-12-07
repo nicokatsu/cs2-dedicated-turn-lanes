@@ -14,6 +14,8 @@ A tool-change callback can run during a toolbar UI trigger. Queue a deferred dis
 
 `IntersectionToolLifecycle` holds the latest command and enabled state. Only deferred disables may be consumed by the cleanup runner. The system owns events, tracked jobs, definition destruction and restoration of vanilla systems.
 
+Check the current raycast before rebuilding apply definitions. Changing intersection, leaving hover, switching underground mode, cancelling, UI blocking or exiting invalidates the pending click and visual batch. During world teardown, switching to the default tool can call listeners in other mods. Diagnose shutdown exceptions separately from a construction failure.
+
 ## Hover
 
 For intersection selection count connected road edges and exclude roundabouts. Keep the stricter multi-road test for fallbacks that require more than two roads.

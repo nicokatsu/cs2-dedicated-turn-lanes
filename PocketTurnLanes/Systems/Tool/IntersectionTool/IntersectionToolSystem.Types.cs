@@ -192,6 +192,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             public float ShortEdgeLength;
             public float ContinuationEdgeLength;
             public float MergedLength;
+            public float ExpectedSplitPosition;
             public float ExpectedSplitDistance;
             public float ExpectedIntersectionDistance;
             public float ExpectedFarIntersectionDistance;
@@ -236,8 +237,9 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             public ReplacementDefinitionRequest OuterRequest;
         }
 
-        private struct ReplacementPreviewDefinition : IComponentData
+        internal struct ReplacementPreviewDefinition : IComponentData
         {
+            public int Batch;
         }
 
         private struct ReplacementCandidate
@@ -432,10 +434,22 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             }
         }
 
+        internal static NetCourse WithReplacementCurve(NetCourse course, Bezier4x3 curve, float length)
+        {
+            course.m_Curve = curve;
+            course.m_Length = length;
+            course.m_StartPosition.m_Position = curve.a;
+            course.m_EndPosition.m_Position = curve.d;
+            course.m_StartPosition.m_Rotation = NetUtils.GetNodeRotation(MathUtils.StartTangent(curve));
+            course.m_EndPosition.m_Rotation = NetUtils.GetNodeRotation(MathUtils.EndTangent(curve));
+            return course;
+        }
+
         private struct CreateReplacementDefinitionJob : IJob
         {
             [ReadOnly]
             public ReplacementDefinitionRequest Request;
+            public int PreviewBatch;
 
             public EntityCommandBuffer ECB;
 
@@ -459,7 +473,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 });
                 if (Request.PreviewOnly)
                 {
-                    ECB.AddComponent<ReplacementPreviewDefinition>(definitionEntity);
+                    ECB.AddComponent(definitionEntity, new ReplacementPreviewDefinition { Batch = PreviewBatch });
                 }
 
                 if (Request.HasUpgraded)
@@ -468,35 +482,24 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 }
 
                 ECB.AddComponent<Updated>(definitionEntity);
-                ECB.AddComponent(definitionEntity, new NetCourse
+                NetCourse course = new NetCourse
                 {
-                    m_Curve = Request.Curve,
-                    m_Length = Request.Length,
                     m_FixedIndex = Request.FixedIndex,
-                    m_Elevation = default,
                     m_StartPosition = new CoursePos
                     {
                         m_Entity = Request.StartNode,
-                        m_Position = Request.Curve.a,
-                        m_Rotation = NetUtils.GetNodeRotation(MathUtils.StartTangent(Request.Curve)),
-                        m_CourseDelta = 0f,
-                        m_Elevation = default,
                         m_Flags = CoursePosFlags.IsFirst,
-                        m_ParentMesh = -1,
-                        m_SplitPosition = 0f
+                        m_ParentMesh = -1
                     },
                     m_EndPosition = new CoursePos
                     {
                         m_Entity = Request.EndNode,
-                        m_Position = Request.Curve.d,
-                        m_Rotation = NetUtils.GetNodeRotation(MathUtils.EndTangent(Request.Curve)),
                         m_CourseDelta = 1f,
-                        m_Elevation = default,
                         m_Flags = CoursePosFlags.IsLast,
-                        m_ParentMesh = -1,
-                        m_SplitPosition = 0f
+                        m_ParentMesh = -1
                     }
-                });
+                };
+                ECB.AddComponent(definitionEntity, WithReplacementCurve(course, Request.Curve, Request.Length));
             }
         }
     }

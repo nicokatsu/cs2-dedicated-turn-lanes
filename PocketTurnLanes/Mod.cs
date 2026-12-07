@@ -85,6 +85,7 @@ namespace PocketTurnLanes
             updateSystem.World.GetOrCreateSystemManaged<DedicatedTurnLanesToolEntryPrefabSystem>();
             updateSystem.World.GetOrCreateSystemManaged<IntersectionToolSystem>();
             updateSystem.World.GetOrCreateSystemManaged<IntersectionToolDeferredCleanupSystem>();
+            updateSystem.World.GetOrCreateSystemManaged<ShortEdgePreviewGeometrySystem>();
             updateSystem.World.GetOrCreateSystemManaged<PocketTurnLaneUISystem>();
 
             if (TrafficLaneConnectionFixEnabled)
@@ -99,6 +100,8 @@ namespace PocketTurnLanes
             updateSystem.UpdateAt<DedicatedTurnLanesToolEntryPrefabSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<IntersectionToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<IntersectionToolDeferredCleanupSystem>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateBefore<ShortEdgePreviewGeometrySystem, Game.Tools.GenerateEdgesSystem>(SystemUpdatePhase.Modification2);
+            LogEssential("[IntersectionTool] Short-edge preview correction registered before GenerateEdgesSystem in Modification2. Visual waits are skipped on click.");
             SplitLaneConnectionRepairSystemRegistration.Register(updateSystem, TrafficLaneConnectionFixEnabled, TrafficModDetected);
             updateSystem.UpdateAt<PocketTurnLaneUISystem>(SystemUpdatePhase.UIUpdate);
         }

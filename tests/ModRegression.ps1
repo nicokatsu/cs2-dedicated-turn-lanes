@@ -45,6 +45,111 @@ Check ([math]::Abs($length.Invoke($null, @($curve)) - 3) -lt 0.001) 'Threshold u
 $curve.m_Length = 1.5
 Check ($length.Invoke($null, @($curve)) -eq 1.5) 'Stored length above threshold wins'
 
+$preview = [Activator]::CreateInstance($mod.GetType('PocketTurnLanes.Systems.Tool.IntersectionTool.IntersectionPreviewState', $true))
+$preview.RequestApply()
+Check ($preview.ClickPending -and !$preview.ShouldApply -and !$preview.VisualPending) 'Early click waits only for split validation'
+$preview.FinishValidation($true)
+Check ($preview.ShouldApply -and !$preview.VisualPending) 'Early click skips replacement visualization'
+$preview.Reset()
+$preview.FinishValidation($true)
+Check ($preview.VisualPending -and $preview.CandidatesReady -and !$preview.ShouldApply) 'Candidate list is ready while visuals stabilize'
+$preview.RequestApply()
+Check ($preview.ShouldApply -and !$preview.VisualPending) 'Click interrupts stabilization or settlement'
+$preview.Reset()
+Check (!$preview.ClickPending -and !$preview.CandidatesReady -and !$preview.VisualPending) 'Hover change cancels pending click and visual work'
+$preview.FinishValidation($true)
+$preview.FinishVisuals()
+$preview.RequestApply()
+Check $preview.ShouldApply 'Failed or absent visuals do not veto a validated click'
+$preview.Reset()
+$preview.RequestApply()
+$preview.FinishValidation($false)
+Check (!$preview.ClickPending -and !$preview.ShouldApply -and !$preview.VisualPending) 'Empty approach set consumes pending click'
+
+function TestEntity([int]$index) {
+    $entity = [Unity.Entities.Entity]::new()
+    $entity.Index = $index
+    $entity
+}
+$toolNamespace = 'PocketTurnLanes.Systems.Tool.IntersectionTool'
+$plan = [Activator]::CreateInstance($mod.GetType("$toolNamespace.ShortEdgePreviewPlan", $true))
+$plan.RemovableNode = TestEntity 10
+$plan.Anchor = TestEntity 11
+$middle = TestEntity 12
+$temp = [Activator]::CreateInstance([Game.Tools.Temp])
+$temp.m_Original = $plan.Anchor
+$temp.m_Flags = [Game.Tools.TempFlags]::Regenerate
+Check ($plan.AcceptsNode($middle, $temp)) 'Allow a regenerated preview copy with the matching direct parent'
+Check (!$plan.AcceptsNode($plan.RemovableNode, $temp) -and !$plan.AcceptsNode($plan.Anchor, $temp)) 'Never move the live node or the source anchor'
+$temp.m_Original = $plan.RemovableNode
+Check (!$plan.AcceptsNode($middle, $temp)) 'Reject a stale generation linked to the live root'
+$plan.Anchor = $plan.RemovableNode
+Check ($plan.AcceptsNode($middle, $temp)) 'Short-only preview can use the live anchor to identify its copy'
+foreach ($flag in 'Delete', 'Cancel') {
+    $temp.m_Flags = [Game.Tools.TempFlags]::Regenerate -bor [Game.Tools.TempFlags]$flag
+    Check (!$plan.AcceptsNode($middle, $temp)) "Reject unusable temp node ($flag)"
+}
+$part = [Activator]::CreateInstance($mod.GetType("$toolNamespace.ShortEdgePreviewPart", $true))
+$part.Source = TestEntity 31
+$part.Prefab = TestEntity 32
+$part.Start = TestEntity 33
+$part.End = $plan.Anchor
+$definition = [Activator]::CreateInstance([Game.Tools.CreationDefinition])
+$definition.m_Original = $part.Source
+$definition.m_Prefab = $part.Prefab
+$course = [Activator]::CreateInstance([Game.Tools.NetCourse])
+$start = $course.m_StartPosition
+$start.m_Entity = $part.Start
+$course.m_StartPosition = $start
+$end = $course.m_EndPosition
+$end.m_CourseDelta = 1
+$end.m_Entity = $part.End
+$course.m_EndPosition = $end
+Check ($part.Matches($definition, $course)) 'Only a complete, oriented preview course matches'
+foreach ($flag in 'Permanent', 'Delete') {
+    $definition.m_Flags = [Game.Tools.CreationFlags]$flag
+    Check (!$part.Matches($definition, $course)) "Reject non-preview course ($flag)"
+}
+$definition.m_Flags = [Game.Tools.CreationFlags]::Recreate
+$end.m_Entity = TestEntity 99
+$course.m_EndPosition = $end
+Check (!$part.Matches($definition, $course)) 'Reject changed preview endpoint'
+
+$previewGeometry = ToolType 'SplitGeometry.ShortEdgePreviewGeometry'
+$createGeometry = $previewGeometry.GetMethod('TryCreate')
+function PreviewGeometry($path, $position, $fromStart, $nearReversed, $outerForward) {
+    $values = @($path, [single]$position, $fromStart, $nearReversed, $outerForward, $null)
+    if ($createGeometry.Invoke($null, $values)) { $values[5] }
+}
+$straight = [Colossal.Mathematics.Bezier4x3]::new(
+    [Unity.Mathematics.float3]::new(0, 0, 0), [Unity.Mathematics.float3]::new(18.666667, 0, 0),
+    [Unity.Mathematics.float3]::new(37.333333, 0, 0), [Unity.Mathematics.float3]::new(56, 0, 0))
+$balanced = PreviewGeometry $straight (26.0 / 56.0) $true $true $false
+Check ([math]::Abs($balanced.PocketLength - 26) -lt 0.001 -and [math]::Abs($balanced.OuterLength - 30) -lt 0.001) 'Balanced preview uses 26 m split instead of original 19.99 m segment'
+$curved = [Colossal.Mathematics.Bezier4x3]::new(
+    [Unity.Mathematics.float3]::new(0, -12, 0), [Unity.Mathematics.float3]::new(15, -10, 4),
+    [Unity.Mathematics.float3]::new(28, -7, 25), [Unity.Mathematics.float3]::new(52, -6, 27))
+foreach ($fromStart in $true, $false) {
+    foreach ($nearReversed in $true, $false) {
+        foreach ($outerForward in $true, $false) {
+            $shape = PreviewGeometry $curved 0.375 $fromStart $nearReversed $outerForward
+            $near = if ($nearReversed) { $shape.Pocket.a } else { $shape.Pocket.d }
+            $far = if ($outerForward) { $shape.Outer.a } else { $shape.Outer.d }
+            $junction = if ($nearReversed) { $shape.Pocket.d } else { $shape.Pocket.a }
+            $end = if ($outerForward) { $shape.Outer.d } else { $shape.Outer.a }
+            $expected = [Colossal.Mathematics.MathUtils]::Position($curved, [single]0.375)
+            Check ($near.Equals($far) -and $shape.Split.Equals($near) -and
+                   [Unity.Mathematics.math]::distance($expected, $near) -lt 0.001 -and
+                   $junction.Equals($(if ($fromStart) { $curved.a } else { $curved.d })) -and
+                   $end.Equals($(if ($fromStart) { $curved.d } else { $curved.a }))) "Curved, graded preview orientation start=$fromStart nearReversed=$nearReversed outerForward=$outerForward"
+        }
+    }
+}
+foreach ($invalid in 0, 1, -0.1, [single]::NaN) {
+    Check ($null -eq (PreviewGeometry $straight $invalid $true $false $true)) "Invalid split falls back without moving a node ($invalid)"
+}
+Check ($null -eq (PreviewGeometry ([Activator]::CreateInstance([Colossal.Mathematics.Bezier4x3])) 0.5 $true $false $true)) 'Degenerate curve keeps approximation'
+
 $connectorType = ToolType 'Traffic.ConnectorLane'
 $mappingType = ToolType 'Traffic.LaneMapping'
 $validatorType = ToolType 'Traffic.TrafficRebuildValidator'

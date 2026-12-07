@@ -159,9 +159,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     m_PreviewIntersection = m_QueuedReplacementCandidates[0].Node;
                     m_PreviewEdge = Entity.Null;
                     m_PreviewEdgeCount = 0;
-                    m_PreviewReady = true;
-                    m_PreviewDirty = false;
-                    m_ApplyPreviewNextFrame = false;
+                    m_PreviewState.Reset();
                     m_ApplyReplacementNextFrame = true;
                     m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
                     Mod.LogDiagnostic($"[IntersectionTool] Split verification complete: succeeded={succeededCount}, retryQueued=0, exhausted={exhaustedCount}, replacementQueued={replacementCount}. Replacement definitions will be applied on the next tool frame.");
@@ -175,9 +173,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             m_PreviewIntersection = retryNode;
             m_PreviewEdge = lastRetryEdge;
             m_PreviewEdgeCount = retryCount;
-            m_PreviewReady = true;
-            m_PreviewDirty = false;
-            m_ApplyPreviewNextFrame = false;
+            m_PreviewState.Reset();
             m_ApplyRetryNextFrame = true;
             m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
             Mod.LogDiagnostic($"[IntersectionTool] Split verification queued {retryCount} retry split definition(s); succeeded={succeededCount}, exhausted={exhaustedCount}, replacementQueued={replacementCount}. They will be applied on the next tool frame.");
@@ -279,9 +275,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             m_PreviewIntersection = previewNode;
             m_PreviewEdge = lastQueuedEdge;
             m_PreviewEdgeCount = queuedSplitCount;
-            m_PreviewReady = true;
-            m_PreviewDirty = false;
-            m_ApplyPreviewNextFrame = false;
+            m_PreviewState.Reset();
             m_ApplyRetryNextFrame = true;
             m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
             Mod.LogDiagnostic($"[IntersectionTool] Road-node merge verification queued {queuedSplitCount} split definition(s); verified={verifiedMergeCount}, missingMergedEdge={missingMergedEdgeCount}, noRoom={noRoomCount}, deletedNodes={deletedNodeCount}. They will be applied on the next tool frame.");
