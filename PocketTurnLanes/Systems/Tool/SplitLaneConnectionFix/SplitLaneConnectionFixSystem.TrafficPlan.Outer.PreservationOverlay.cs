@@ -29,7 +29,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             for (int i = 0; i < mappings.Count; i++)
             {
                 LaneMapping mapping = mappings[i];
-                bool sameEdgeUturn = mapping.SourceEdge == mapping.TargetEdge;
 
                 if (!TryFindMappingEndpoint(request, mapping.SourceEdge, mapping.SourceLaneIndex, source: true, out LaneEndpoint sourceEndpoint) ||
                     !TryFindMappingEndpoint(request, mapping.TargetEdge, mapping.TargetLaneIndex, source: false, out LaneEndpoint targetEndpoint))
@@ -39,7 +38,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 }
 
                 PathMethod method = TrafficPathMethods.RestrictPreservedTrafficPathMethodToEndpoints(
-                    TrafficPathMethods.GetLayerPreservationPathMethod(mapping.Method, preserveUturn: sameEdgeUturn),
+                    TrafficPathMethods.GetOuterPreservationPathMethod(mapping.Method, sourceEndpoint, targetEndpoint),
                     sourceEndpoint,
                     targetEndpoint);
                 if (method == 0)
@@ -134,7 +133,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     PathMethod preservedMethod = sameEdgeUturn
                         ? TrafficPathMethods.SanitizePreservedTrafficPathMethod(generated.Method)
                         : plan.RoadRepairSourceKeys.Contains(sourceKey)
-                        ? TrafficPathMethods.GetLayerPreservationPathMethod(generated.Method, preserveUturn: false)
+                        ? TrafficPathMethods.GetOuterPreservationPathMethod(generated.Method, sourceEndpoint, targetEndpoint)
                         : TrafficPathMethods.SanitizePreservedTrafficPathMethod(generated.Method);
                     PathMethod method = TrafficPathMethods.RestrictPreservedTrafficPathMethodToEndpoints(
                         preservedMethod,

@@ -9,6 +9,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
         public bool Invert;
         public RoadLaneCounts OriginalCounts;
         public RoadLaneCounts TargetCounts;
+        public PocketCarLaneRequirement CarRequirement;
         public RoadLaneCounts CandidateCounts;
         public RoadLaneCounts OriginalEffectiveCounts;
         public RoadLaneCounts TargetEffectiveCounts;
@@ -45,6 +46,8 @@ namespace PocketTurnLanes.Tool.PrefabMatching
     internal struct RoadLaneProfile
     {
         public RoadLaneCounts RoadCounts;
+        public RoadLaneCounts PersonalCarCounts;
+        public RoadLaneCounts RestrictedCarCounts;
         public RoadLaneCounts TramTrackCounts;
         public RoadLaneCounts IndependentTramCounts;
         public RoadLaneCounts PublicTransportTramCounts;

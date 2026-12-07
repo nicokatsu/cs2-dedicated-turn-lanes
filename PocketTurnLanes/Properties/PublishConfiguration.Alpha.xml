@@ -48,7 +48,7 @@ Use the **Road Asset Matches** panel to save preferred source-to-target road rep
 	<!--Version of the mod-->
 	<ModVersion Value="0.2.1" />
 	<!--Recommended version of the base game to use the mod-->
-	<GameVersion Value="1.6.*" />
+	<GameVersion Value="1.7.*" />
 	<!--Dependency for the mod, can be set multiple times-->
 	<Dependency Id="80095" />
 	<Dependency Id="74417" />

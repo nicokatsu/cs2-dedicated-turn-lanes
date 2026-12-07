@@ -66,6 +66,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 OriginalBackwardLanes = prefabMatch.OriginalCounts.Backward,
                 TargetForwardLanes = prefabMatch.TargetCounts.Forward,
                 TargetBackwardLanes = prefabMatch.TargetCounts.Backward,
+                CarRequirement = prefabMatch.CarRequirement,
                 Attempt = 0
             };
         }
@@ -123,6 +124,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 OriginalBackwardLanes = candidate.OriginalBackwardLanes,
                 TargetForwardLanes = candidate.TargetForwardLanes,
                 TargetBackwardLanes = candidate.TargetBackwardLanes,
+                CarRequirement = candidate.CarRequirement,
                 Attempt = 0,
                 FarIntersectionSnapshot = candidate.FarIntersectionSnapshot
             };
@@ -151,6 +153,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 OriginalBackwardLanes = candidate.OriginalBackwardLanes,
                 TargetForwardLanes = candidate.TargetForwardLanes,
                 TargetBackwardLanes = candidate.TargetBackwardLanes,
+                CarRequirement = candidate.CarRequirement,
                 FarIntersectionSnapshot = candidate.FarIntersectionSnapshot
             };
         }
@@ -179,6 +182,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 OriginalBackwardLanes = candidate.OriginalBackwardLanes,
                 TargetForwardLanes = candidate.TargetForwardLanes,
                 TargetBackwardLanes = candidate.TargetBackwardLanes,
+                CarRequirement = candidate.CarRequirement,
                 FarIntersectionSnapshot = candidate.FarIntersectionSnapshot
             };
 

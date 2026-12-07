@@ -160,11 +160,23 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             return true;
         }
 
-        internal bool IsValidCustomRoadAssetMatch(
+        internal bool CanKeepStoredRoadAssetMatch(
             string sourcePrefabName,
             CustomRoadAssetSourceFeatures sourceFeatures,
             string targetPrefabName,
             out string detail)
+        {
+            // A change to Road Builder's bus restriction setting must not delete a saved preference.
+            return IsValidCustomRoadAssetMatch(sourcePrefabName, sourceFeatures, targetPrefabName, out detail) ||
+                   IsValidCustomRoadAssetMatch(sourcePrefabName, sourceFeatures, targetPrefabName, out detail, structuralCheckOnly: true);
+        }
+
+        internal bool IsValidCustomRoadAssetMatch(
+            string sourcePrefabName,
+            CustomRoadAssetSourceFeatures sourceFeatures,
+            string targetPrefabName,
+            out string detail,
+            bool structuralCheckOnly = false)
         {
             detail = string.Empty;
             sourceFeatures = CustomRoadAssetSourceFeatureUtility.Normalize(sourceFeatures);
@@ -185,13 +197,15 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 sourceFeatures,
                 false,
                 out SourceReplacementContext endContext,
-                out string endDetail);
+                out string endDetail,
+                structuralCheckOnly);
             bool hasStartContext = TryBuildDefaultSourceReplacementContext(
                 sourcePrefab,
                 sourceFeatures,
                 true,
                 out SourceReplacementContext startContext,
-                out string startDetail);
+                out string startDetail,
+                structuralCheckOnly);
 
             if (hasEndContext &&
                 TryBuildCustomRoadAssetMatch(
@@ -199,9 +213,9 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                     targetPrefab,
                     out _,
                     out ReplacementSearchStats endStats,
-                    out string validEndDetail))
+                    out endDetail))
             {
-                detail = $"valid sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} nodeSide=end scanned={endStats.Scanned} {validEndDetail}";
+                detail = $"valid sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} nodeSide=end scanned={endStats.Scanned} {endDetail}";
                 return true;
             }
 
@@ -211,9 +225,9 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                     targetPrefab,
                     out _,
                     out ReplacementSearchStats startStats,
-                    out string validStartDetail))
+                    out startDetail))
             {
-                detail = $"valid sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} nodeSide=start scanned={startStats.Scanned} {validStartDetail}";
+                detail = $"valid sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} nodeSide=start scanned={startStats.Scanned} {startDetail}";
                 return true;
             }
 
@@ -695,6 +709,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                     candidate.LooksLikeRoadBuilder,
                     candidate.Profile,
                     source.Profile,
+                    source.CarRequirement,
                     source.DesiredCounts,
                     source.OriginalEffectiveCounts,
                     source.DesiredEffectiveCounts,
@@ -704,7 +719,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                     ref stats,
                     out CandidateLaneMatch candidateMatch))
             {
-                detail = $"laneProfileMismatch targetPrefab={candidate.Name} sourceLanes={source.OriginalCounts} desiredLanes={source.DesiredCounts} candidateLanes={candidate.Profile.RoadCounts} stats=({FormatCustomRuleStats(stats)})";
+                detail = $"laneProfileMismatch targetPrefab={candidate.Name} sourceLanes={source.OriginalCounts} desiredLanes={source.DesiredCounts} candidateLanes={candidate.Profile.RoadCounts} requiredCars=({source.CarRequirement}) carAccessRejected={stats.CarAccessRejected} sample=({stats.CarAccessSample}) stats=({FormatCustomRuleStats(stats)})";
                 return false;
             }
 
@@ -729,7 +744,8 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             CustomRoadAssetSourceFeatures sourceFeatures,
             bool nodeIsStart,
             out SourceReplacementContext context,
-            out string detail)
+            out string detail,
+            bool structuralCheckOnly = false)
         {
             context = default;
             detail = string.Empty;
@@ -799,10 +815,10 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 return false;
             }
 
-            int originalIncomingCount = originalCounts.GetIncomingAtNode(nodeIsStart);
+            int originalIncomingCount = structuralCheckOnly ? incomingCount : sourceProfile.PersonalCarCounts.GetIncomingAtNode(nodeIsStart);
             if (originalIncomingCount <= 0)
             {
-                detail = $"sourceNodeSideHasNoIncomingLanes sourceLanes={originalCounts} nodeSide={(nodeIsStart ? "start" : "end")} incoming={originalIncomingCount} outgoing={originalCounts.GetOutgoingAtNode(nodeIsStart)}";
+                detail = $"sourceNodeSideHasNoIncomingPersonalCars sourceLanes={originalCounts} cars={sourceProfile.PersonalCarCounts} nodeIsStart={nodeIsStart}";
                 return false;
             }
 
@@ -814,6 +830,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             }
             context = new SourceReplacementContext
             {
+                CarRequirement = structuralCheckOnly ? default : new PocketCarLaneRequirement(sourceProfile, nodeIsStart),
                 Prefab = sourcePrefab,
                 Geometry = sourceGeometry,
                 RoadData = sourceRoadData,

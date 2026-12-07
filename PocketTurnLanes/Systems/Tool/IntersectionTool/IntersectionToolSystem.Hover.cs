@@ -15,6 +15,7 @@ using Unity.Mathematics;
 using PathMethod = Game.Pathfind.PathMethod;
 using NetCarLane = Game.Net.CarLane;
 using NetSubLane = Game.Net.SubLane;
+using PathNode = Game.Pathfind.PathNode;
 
 namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 {
@@ -252,6 +253,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             int skippedCount = 0;
             JobHandle result = inputDeps;
             Entity lastQueuedEdge = Entity.Null;
+            HashSet<PathNode> restrictedNodes = GetRestrictedCarLaneNodes(connectedEdges);
 
             for (int i = 0; i < connectedEdges.Length; i++)
             {
@@ -290,7 +292,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     continue;
                 }
 
-                if (!ApproachNeedsPocketLane(nodeEntity, edgeEntity, connectedEdges, out string demandReason))
+                if (!ApproachNeedsPocketLane(nodeEntity, edgeEntity, connectedEdges, restrictedNodes, out string demandReason))
                 {
                     skippedCount++;
                     Mod.LogDiagnostic($"[IntersectionTool] Skip edge {FormatEntity(edgeEntity)} prefab={GetPrefabName(edgeEntity)}: no dedicated turn lane demand at node {FormatEntity(nodeEntity)}. {demandReason}");
@@ -440,6 +442,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             int subLaneCount = edgeSubLanes.Length;
             int carLaneComponentCount = 0;
             int motorRoadLaneCount = 0;
+            int restrictedLaneCount = 0;
             int bicycleOnlyCount = 0;
             int nonRoadMethodCount = 0;
             int missingPrefabRefCount = 0;
@@ -477,7 +480,14 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 
                 if (NetTopologyHelpers.HasMotorRoadLaneSemantics(pathMethods, carLaneData.m_RoadTypes))
                 {
-                    motorRoadLaneCount++;
+                    if (NetTopologyHelpers.AllowsPersonalCars(carLaneData))
+                    {
+                        motorRoadLaneCount++;
+                    }
+                    else
+                    {
+                        restrictedLaneCount++;
+                    }
                 }
                 else if ((carLaneData.m_RoadTypes & RoadTypes.Bicycle) != 0)
                 {
@@ -485,7 +495,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 }
             }
 
-            detail = $"edgeSubLanes={subLaneCount} carLaneComponents={carLaneComponentCount} motorRoadLanes={motorRoadLaneCount} bicycleOnlyCarLanes={bicycleOnlyCount} nonRoadMethod={nonRoadMethodCount} missingPrefabRef={missingPrefabRefCount} missingCarLaneData={missingCarLaneDataCount}";
+            detail = $"edgeSubLanes={subLaneCount} carLaneComponents={carLaneComponentCount} personalCarLanes={motorRoadLaneCount} restricted={restrictedLaneCount} bicycleOnlyCarLanes={bicycleOnlyCount} nonRoadMethod={nonRoadMethodCount} missingPrefabRef={missingPrefabRefCount} missingCarLaneData={missingCarLaneDataCount}";
             return motorRoadLaneCount > 0;
         }
 
@@ -514,10 +524,44 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             return false;
         }
 
+        // Node connectors can use a generic prefab. Check the actual edge lanes on both sides too.
+        private HashSet<PathNode> GetRestrictedCarLaneNodes(DynamicBuffer<ConnectedEdge> connectedEdges)
+        {
+            HashSet<PathNode> restricted = null;
+            for (int i = 0; i < connectedEdges.Length; i++)
+            {
+                if (!EntityManager.TryGetBuffer(connectedEdges[i].m_Edge, true, out DynamicBuffer<NetSubLane> lanes))
+                {
+                    continue;
+                }
+
+                for (int j = 0; j < lanes.Length; j++)
+                {
+                    Entity entity = lanes[j].m_SubLane;
+                    if ((lanes[j].m_PathMethods & PathMethod.Road) == 0 ||
+                        !EntityManager.TryGetComponent(entity, out PrefabRef prefab) ||
+                        !EntityManager.TryGetComponent(prefab.m_Prefab, out CarLaneData data) ||
+                        !NetTopologyHelpers.RestrictsPersonalCars(data.m_RestrictedCarTypes) ||
+                        EntityManager.HasComponent<Deleted>(entity) ||
+                        !EntityManager.TryGetComponent(entity, out Lane lane))
+                    {
+                        continue;
+                    }
+
+                    restricted ??= new HashSet<PathNode>();
+                    restricted.Add(lane.m_StartNode);
+                    restricted.Add(lane.m_EndNode);
+                }
+            }
+
+            return restricted;
+        }
+
         private bool ApproachNeedsPocketLane(
             Entity nodeEntity,
             Entity edgeEntity,
             DynamicBuffer<ConnectedEdge> connectedEdges,
+            HashSet<PathNode> restrictedNodes,
             out string reason)
         {
             int roadEdgeCount = CountRoadConnectedEdges(connectedEdges);
@@ -553,7 +597,9 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     continue;
                 }
 
-                if (targetEdge == edgeEntity || !IsRoadEdge(targetEdge))
+                if (targetEdge == edgeEntity || !IsRoadEdge(targetEdge) ||
+                    (restrictedNodes != null &&
+                     (restrictedNodes.Contains(lane.m_StartNode) || restrictedNodes.Contains(lane.m_EndNode))))
                 {
                     ignoredConnectorCount++;
                     continue;
@@ -726,8 +772,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            bool isMotorRoadLane = NetTopologyHelpers.HasMotorRoadLaneSemantics(pathMethods, carLaneData.m_RoadTypes);
-            detail = $"lanePrefab={FormatEntity(prefabRef.m_Prefab)} roadTypes={carLaneData.m_RoadTypes} pathMethods={pathMethods} isMotorRoadLane={isMotorRoadLane}";
+            bool isMotorRoadLane = NetTopologyHelpers.AllowsPersonalCars(carLaneData);
+            detail = $"lanePrefab={FormatEntity(prefabRef.m_Prefab)} roadTypes={carLaneData.m_RoadTypes} restricted={carLaneData.m_RestrictedCarTypes} pathMethods={pathMethods} allowsPersonalCars={isMotorRoadLane}";
             return isMotorRoadLane;
         }
     }

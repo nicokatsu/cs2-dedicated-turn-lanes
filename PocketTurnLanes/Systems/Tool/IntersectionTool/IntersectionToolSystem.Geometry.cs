@@ -419,6 +419,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 OriginalBackwardLanes = prefabMatch.OriginalCounts.Backward,
                 TargetForwardLanes = prefabMatch.TargetCounts.Forward,
                 TargetBackwardLanes = prefabMatch.TargetCounts.Backward,
+                CarRequirement = prefabMatch.CarRequirement,
                 MergeRequest = new NodeMergeDefinitionRequest
                 {
                     Prefab = sourcePrefab,
@@ -639,6 +640,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 OriginalBackwardLanes = continuationRoadCounts.Backward,
                 TargetForwardLanes = prefabMatch.TargetCounts.Forward,
                 TargetBackwardLanes = prefabMatch.TargetCounts.Backward,
+                CarRequirement = prefabMatch.CarRequirement,
                 FarIntersectionSnapshot = farSnapshot,
                 MergeRequest = new NodeMergeDefinitionRequest
                 {
@@ -744,6 +746,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 OriginalBackwardLanes = prefabMatch.OriginalCounts.Backward,
                 TargetForwardLanes = prefabMatch.TargetCounts.Forward,
                 TargetBackwardLanes = prefabMatch.TargetCounts.Backward,
+                CarRequirement = prefabMatch.CarRequirement,
                 TransitionReverseSnapshot = reverseSnapshot
             };
 

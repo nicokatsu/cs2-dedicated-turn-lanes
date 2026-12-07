@@ -7,6 +7,8 @@ namespace PocketTurnLanes.Tool.PrefabMatching
         public int WidthMatches;
         public int ParkingExcluded;
         public int LaneMatches;
+        public int CarAccessRejected;
+        public string CarAccessSample;
         public int MissingLaneData;
         public int IndependentTramCandidates;
         public int PublicTransportTramCandidates;

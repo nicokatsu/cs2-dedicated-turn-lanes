@@ -47,12 +47,8 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             Entity fallbackPrefab,
             out RoadLaneProfile profile)
         {
-            if (EntityManager.TryGetComponent(edgeEntity, out Composition composition) &&
-                TryGetCompositionRoadLaneProfile(
-                    composition.m_Edge,
-                    out profile))
+            if (TryGetRuntimeRoadLaneProfile(edgeEntity, out profile))
             {
-                profile.Source = $"Composition:{FormatEntity(composition.m_Edge)}";
                 m_RoadBuilderPrefabSemantics.ApplyConfigSemantics(fallbackPrefab, ref profile);
                 return true;
             }
@@ -66,6 +62,19 @@ namespace PocketTurnLanes.Tool.PrefabMatching
 
             profile = RoadLaneProfile.CreateEmpty("Missing");
             return false;
+        }
+
+        internal bool TryGetRuntimeRoadLaneProfile(Entity edge, out RoadLaneProfile profile)
+        {
+            profile = default;
+            if (!EntityManager.TryGetComponent(edge, out Composition composition) ||
+                !TryGetCompositionRoadLaneProfile(composition.m_Edge, out profile))
+            {
+                return false;
+            }
+
+            profile.Source = $"Composition:{FormatEntity(composition.m_Edge)}";
+            return true;
         }
 
         internal bool TryGetCompositionRoadLaneProfile(
@@ -678,6 +687,19 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             }
 
             RoadLaneCountMatcher.CountRoadLane(effectiveFlags, ref profile.RoadCounts);
+            if ((effectiveFlags & (LaneFlags.Road | LaneFlags.Master | LaneFlags.BicyclesOnly)) == LaneFlags.Road &&
+                EntityManager.TryGetComponent(lanePrefab, out CarLaneData carLane))
+            {
+                if (NetTopologyHelpers.AllowsPersonalCars(carLane))
+                {
+                    RoadLaneCountMatcher.CountRoadLane(effectiveFlags, ref profile.PersonalCarCounts);
+                }
+                else if (NetTopologyHelpers.RestrictsPersonalCars(carLane.m_RestrictedCarTypes))
+                {
+                    RoadLaneCountMatcher.CountRoadLane(effectiveFlags, ref profile.RestrictedCarCounts);
+                }
+            }
+
             if (IsDrivablePocketLengthLane(effectiveFlags) &&
                 TryGetLanePrefabWidth(lanePrefab, out float laneWidth))
             {

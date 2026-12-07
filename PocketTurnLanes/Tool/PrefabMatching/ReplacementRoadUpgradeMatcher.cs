@@ -67,6 +67,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             Entity prefabEntity,
             RoadLaneProfile candidateDefaultProfile,
             RoadLaneProfile sourceProfile,
+            PocketCarLaneRequirement carRequirement,
             RoadLaneCounts desiredRoadCounts,
             RoadLaneCounts desiredEffectiveCounts,
             RoadLaneCounts requiredTramCounts,
@@ -119,6 +120,11 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                     }
 
                     stats.DirectProfiles++;
+                    if (!carRequirement.MatchesCandidate(profile, invertTarget))
+                    {
+                        continue;
+                    }
+
                     TryAcceptTramUpgradeProfile(
                         profile,
                         upgradeFlags,
@@ -227,6 +233,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
         internal bool TryFindMatchingBusUpgrade(
             Entity prefabEntity,
             RoadLaneProfile sourceProfile,
+            PocketCarLaneRequirement carRequirement,
             RoadLaneCounts desiredRoadCounts,
             out bool invertTarget,
             out Upgraded targetUpgrade,
@@ -284,6 +291,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                     stats.CalculatedProfiles++;
                     TryAcceptBusUpgradeProfile(
                         calculatedRoadProfile,
+                        carRequirement,
                         desiredRoadCounts,
                         sourceProfile,
                         composition.m_Mask,
@@ -297,6 +305,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                     stats.DirectProfiles++;
                     TryAcceptBusUpgradeProfile(
                         directRoadProfile,
+                        carRequirement,
                         desiredRoadCounts,
                         sourceProfile,
                         composition.m_Mask,
@@ -324,6 +333,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
 
         private bool TryAcceptBusUpgradeProfile(
             RoadLaneProfile profile,
+            PocketCarLaneRequirement carRequirement,
             RoadLaneCounts desiredRoadCounts,
             RoadLaneProfile sourceProfile,
             CompositionFlags compositionMask,
@@ -347,7 +357,8 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 stats.PublicTransportTramProfiles++;
             }
 
-            if (!RoadLaneCountMatcher.TryMatch(profile.RoadCounts, desiredRoadCounts, out bool candidateInvert))
+            if (!carRequirement.TryOrientRoadLayout(profile, desiredRoadCounts, out bool candidateInvert) ||
+                !carRequirement.MatchesCandidate(profile, candidateInvert))
             {
                 return false;
             }

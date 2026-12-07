@@ -155,6 +155,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                             candidateLooksLikeRoadBuilder,
                             candidateProfile,
                             sourceProfile,
+                            source.CarRequirement,
                             desiredCounts,
                             originalEffectiveCounts,
                             desiredEffectiveCounts,
@@ -187,6 +188,11 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                         bestMatch = BuildReplacementPrefabMatch(source, candidate, candidateMatch, scoreResult);
                     }
                 }
+            }
+
+            if (stats.CarAccessRejected > 0)
+            {
+                Mod.LogDiagnostic($"[IntersectionTool] Personal car access rejected {stats.CarAccessRejected} replacement(s) source={GetPrefabName(edgeEntity)} edge={FormatEntity(edgeEntity)} road={originalCounts} cars={sourceProfile.PersonalCarCounts} required=({source.CarRequirement}) sample=({stats.CarAccessSample}).");
             }
 
             if (!found)
@@ -259,10 +265,10 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             }
 
             RoadLaneCounts originalCounts = sourceProfile.RoadCounts;
-            int originalIncomingCount = originalCounts.GetIncomingAtNode(nodeIsStart);
+            int originalIncomingCount = sourceProfile.PersonalCarCounts.GetIncomingAtNode(nodeIsStart);
             if (originalIncomingCount <= 0)
             {
-                Mod.LogDiagnostic($"[IntersectionTool] Skip replacement prefab search sourceEdge={FormatEntity(edgeEntity)} sourcePrefab={GetPrefabName(edgeEntity)} nodeSide={(nodeIsStart ? "start" : "end")}: source side has no incoming road lanes; originalLanes={originalCounts} incoming={originalIncomingCount} outgoing={originalCounts.GetOutgoingAtNode(nodeIsStart)}.");
+                Mod.LogDiagnostic($"[IntersectionTool] Skip replacement sourceEdge={FormatEntity(edgeEntity)} sourcePrefab={GetPrefabName(edgeEntity)} nodeIsStart={nodeIsStart} reason=noIncomingPersonalCarLanes road={originalCounts} cars={sourceProfile.PersonalCarCounts}.");
                 return false;
             }
 
@@ -278,6 +284,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             }
             context = new SourceReplacementContext
             {
+                CarRequirement = new PocketCarLaneRequirement(sourceProfile, nodeIsStart),
                 Prefab = sourcePrefabRef.m_Prefab,
                 Geometry = sourceGeometry,
                 RoadData = sourceRoadData,
@@ -573,6 +580,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 Invert = candidateMatch.Invert,
                 OriginalCounts = source.OriginalCounts,
                 TargetCounts = source.DesiredCounts,
+                CarRequirement = source.CarRequirement,
                 CandidateCounts = candidate.Profile.RoadCounts,
                 OriginalEffectiveCounts = source.OriginalEffectiveCounts,
                 TargetEffectiveCounts = candidateMatch.TargetEffectiveCounts,
@@ -615,6 +623,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
 
         private struct SourceReplacementContext
         {
+            public PocketCarLaneRequirement CarRequirement;
             public Entity Prefab;
             public NetGeometryData Geometry;
             public RoadData RoadData;
@@ -687,6 +696,11 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 out profile);
         }
 
+        internal bool TryGetRuntimeRoadLaneProfile(Entity edge, out RoadLaneProfile profile)
+        {
+            return m_RoadLaneProfileBuilder.TryGetRuntimeRoadLaneProfile(edge, out profile);
+        }
+
         private bool TryGetDefaultRoadLaneProfile(
             Entity prefabEntity,
             out RoadLaneProfile profile)
@@ -703,6 +717,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             bool candidateLooksLikeRoadBuilder,
             RoadLaneProfile candidateProfile,
             RoadLaneProfile sourceProfile,
+            PocketCarLaneRequirement carRequirement,
             RoadLaneCounts desiredCounts,
             RoadLaneCounts originalEffectiveCounts,
             RoadLaneCounts desiredEffectiveCounts,
@@ -741,7 +756,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 }
 
                 if (match.TargetHasIndependentTram &&
-                    RoadLaneCountMatcher.TryMatch(candidateProfile.RoadCounts, desiredCounts, out invert) &&
+                    carRequirement.TryOrientRoadLayout(candidateProfile, desiredCounts, out invert) &&
                     CountsMatchForOrientation(candidateProfile.IndependentTramCounts, sourceProfile.IndependentTramCounts, invert))
                 {
                     match.TargetEffectiveCounts = RoadLaneCounts.Add(desiredCounts, sourceProfile.IndependentTramCounts);
@@ -749,7 +764,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                     match.TramMatchDetail = $"mode=independent-tram sourceIndependentTram={sourceProfile.IndependentTramCounts} sourceTramTracks={sourceProfile.TramTrackCounts} candidateIndependentTram={candidateProfile.IndependentTramCounts} candidateTramTracks={candidateProfile.TramTrackCounts} candidateTramDetail={candidateProfile.IndependentTramDetail}";
                 }
                 else if (match.TargetHasPublicTransportTram &&
-                         RoadLaneCountMatcher.TryMatch(candidateProfile.RoadCounts, desiredEffectiveCounts, out invert) &&
+                         carRequirement.TryOrientRoadLayout(candidateProfile, desiredEffectiveCounts, out invert) &&
                          CountsMatchForOrientation(candidateProfile.PublicTransportTramCounts, sourceProfile.IndependentTramCounts, invert))
                 {
                     match.TargetEffectiveCounts = desiredEffectiveCounts;
@@ -758,7 +773,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 }
                 else
                 {
-                    if (!RoadLaneCountMatcher.TryMatch(candidateProfile.RoadCounts, desiredEffectiveCounts, out invert))
+                    if (!carRequirement.TryOrientRoadLayout(candidateProfile, desiredEffectiveCounts, out invert))
                     {
                         return false;
                     }
@@ -767,6 +782,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                             candidatePrefab,
                             candidateProfile,
                             sourceProfile,
+                            carRequirement,
                             desiredCounts,
                             desiredEffectiveCounts,
                             sourceProfile.IndependentTramCounts,
@@ -793,7 +809,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             }
             else if (sourceHasTramTracks)
             {
-                if (!RoadLaneCountMatcher.TryMatch(candidateProfile.RoadCounts, desiredCounts, out invert))
+                if (!carRequirement.TryOrientRoadLayout(candidateProfile, desiredCounts, out invert))
                 {
                     return false;
                 }
@@ -825,6 +841,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                              candidatePrefab,
                              candidateProfile,
                              sourceProfile,
+                             carRequirement,
                              desiredCounts,
                              desiredCounts,
                              sourceProfile.TramTrackCounts,
@@ -858,6 +875,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                         candidateLooksLikeRoadBuilder,
                         candidateProfile,
                         sourceProfile,
+                        carRequirement,
                         desiredCounts,
                         ref stats,
                         ref match,
@@ -865,6 +883,13 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 {
                     return false;
                 }
+            }
+
+            if (!carRequirement.MatchesCandidate(match.TargetLayoutProfile, invert))
+            {
+                stats.CarAccessRejected++;
+                stats.CarAccessSample ??= $"candidate={candidateName} road={match.TargetLayoutProfile.RoadCounts} cars={match.TargetLayoutProfile.PersonalCarCounts} restricted={match.TargetLayoutProfile.RestrictedCarCounts} invert={invert} profile={match.TargetLayoutProfile.Source}";
+                return false;
             }
 
             match.Invert = invert;
@@ -878,14 +903,16 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             bool candidateLooksLikeRoadBuilder,
             RoadLaneProfile candidateProfile,
             RoadLaneProfile sourceProfile,
+            PocketCarLaneRequirement carRequirement,
             RoadLaneCounts desiredCounts,
             ref ReplacementSearchStats stats,
             ref CandidateLaneMatch match,
             out bool invert)
         {
-            bool defaultLaneMatch = RoadLaneCountMatcher.TryMatch(candidateProfile.RoadCounts, desiredCounts, out invert);
+            bool defaultLaneMatch = carRequirement.TryOrientRoadLayout(candidateProfile, desiredCounts, out invert);
             bool shouldScanBusUpgrade = sourceProfile.BusLaneLayout.HasAny &&
-                                        (!defaultLaneMatch || !candidateProfile.BusLaneLayout.HasAny);
+                                        (!defaultLaneMatch || !candidateProfile.BusLaneLayout.HasAny ||
+                                         !carRequirement.MatchesCandidate(candidateProfile, invert));
             string busUpgradeDetail = "busUpgrade=not-scanned";
             bool hasBusUpgradeMatch = false;
             bool busUpgradeInvert = false;
@@ -897,6 +924,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 hasBusUpgradeMatch = m_RoadUpgradeMatcher.TryFindMatchingBusUpgrade(
                     candidatePrefab,
                     sourceProfile,
+                    carRequirement,
                     desiredCounts,
                     out busUpgradeInvert,
                     out busTargetUpgrade,

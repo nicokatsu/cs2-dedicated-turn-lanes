@@ -67,6 +67,57 @@ namespace PocketTurnLanes.Tool.PrefabMatching
         }
     }
 
+    // Keep the requirement relative to the intersection. Replacement and merge can reverse the edge.
+    internal readonly struct PocketCarLaneRequirement
+    {
+        private readonly int m_Incoming;
+        private readonly int m_Outgoing;
+        private readonly int m_RestrictedIncoming;
+        private readonly int m_RestrictedOutgoing;
+        private readonly bool m_SourceNodeIsStart;
+
+        public PocketCarLaneRequirement(in RoadLaneProfile source, bool nodeIsStart)
+        {
+            m_Incoming = source.PersonalCarCounts.GetIncomingAtNode(nodeIsStart) + 1;
+            m_Outgoing = source.PersonalCarCounts.GetOutgoingAtNode(nodeIsStart);
+            m_RestrictedIncoming = source.RestrictedCarCounts.GetIncomingAtNode(nodeIsStart);
+            m_RestrictedOutgoing = source.RestrictedCarCounts.GetOutgoingAtNode(nodeIsStart);
+            m_SourceNodeIsStart = nodeIsStart;
+        }
+
+        public bool MatchesCandidate(in RoadLaneProfile target, bool invert) =>
+            Matches(target, m_SourceNodeIsStart != invert);
+
+        public bool TryOrientRoadLayout(in RoadLaneProfile target, RoadLaneCounts desired, out bool invert)
+        {
+            if (!RoadLaneCountMatcher.TryMatch(target.RoadCounts, desired, out invert))
+            {
+                return false;
+            }
+
+            // Physical symmetry does not guarantee the same vehicle access on both sides.
+            // Check final eligibility after selecting any upgrades.
+            if (!target.RoadCounts.IsAsymmetric && !MatchesCandidate(target, false) && MatchesCandidate(target, true))
+            {
+                invert = true;
+            }
+
+            return true;
+        }
+
+        public bool Matches(in RoadLaneProfile target, bool nodeIsStart)
+        {
+            // Converting a bus-only lane into a car lane cannot supply the extra turn lane.
+            return target.PersonalCarCounts.GetIncomingAtNode(nodeIsStart) >= m_Incoming &&
+                   target.PersonalCarCounts.GetOutgoingAtNode(nodeIsStart) >= m_Outgoing &&
+                   target.RestrictedCarCounts.GetIncomingAtNode(nodeIsStart) >= m_RestrictedIncoming &&
+                   target.RestrictedCarCounts.GetOutgoingAtNode(nodeIsStart) >= m_RestrictedOutgoing;
+        }
+
+        public override string ToString() =>
+            $"incoming>={m_Incoming} outgoing>={m_Outgoing} restrictedIn>={m_RestrictedIncoming} restrictedOut>={m_RestrictedOutgoing}";
+    }
+
     internal static class RoadLaneCountMatcher
     {
         public static void CountRoadLane(LaneFlags flags, ref RoadLaneCounts counts)

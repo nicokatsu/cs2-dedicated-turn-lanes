@@ -7,3 +7,5 @@ The two-lane shift moves one reliable straight connection to the small-turn lane
 Only remove an off-pocket legacy override when its small, road-only generated buffer exactly matches the known old shape. Track or unsafe entries disqualify cleanup. Preserve arbitrary user mappings.
 
 A separate big-turn-exclusive lane alongside the mixed big-turn lane disqualifies a cascade. Preserve the deliberate layout. Ignore runtime same-edge U-turns during classification while retaining them in rewritten center source keys.
+
+Filter center road allocation by actual personal-car endpoint access. Preserve the companion Bicycle bit on shared road/bicycle connectors and give retained unsafe non-road layers precedence on merged targets.

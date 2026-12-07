@@ -6,6 +6,8 @@ Validate a split against a live temporary node on the source edge, with the expe
 
 Retry from the current requested pocket in 8 m steps, up to 64 m and eight attempts. Require at least 2 m of forward progress. If the safe range is saturated, try an eligible short-edge fallback and discard the candidate when required split checks and fallbacks are exhausted.
 
+Carry the side-specific personal-car requirement through split, short edge, merge, retry and replacement. Verify it against the final edge's actual `Composition` before queuing Traffic repair, including replacement-only edges. Missing composition cannot establish success.
+
 ## Display and click
 
 Find generated pocket and outer temp edges by endpoints, prefab and length. A generated edge can have no original. Display the target on the pocket and a source-prefab recreate on the outer edge through vanilla definitions. On click clear display definitions, rebuild clean construction definitions when needed, apply and clear on the following frame.

@@ -177,7 +177,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 m_ReplacementPrefabMatcher.TryGetMandatoryCustomRoadAssetSourceFeatures,
                 reason);
             int removed = store.CleanInvalidRules(
-                m_ReplacementPrefabMatcher.IsValidCustomRoadAssetMatch,
+                m_ReplacementPrefabMatcher.CanKeepStoredRoadAssetMatch,
                 reason);
             return canonicalized + removed;
         }

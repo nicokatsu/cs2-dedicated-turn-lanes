@@ -3,6 +3,7 @@ using Colossal.Mathematics;
 using Game.Net;
 using Game.Pathfind;
 using Game.Prefabs;
+using Game.Vehicles;
 using Unity.Entities;
 using Unity.Mathematics;
 using NetEdge = Game.Net.Edge;
@@ -70,6 +71,15 @@ namespace PocketTurnLanes.Tool
             return (pathMethods & PathMethod.Road) != 0 &&
                    (roadTypes & RoadTypes.Car) != 0;
         }
+
+        // Road remains a valid Traffic path method for buses even when personal cars are banned.
+        public static bool AllowsPersonalCars(CarLaneData lane)
+        {
+            return (lane.m_RoadTypes & RoadTypes.Car) != 0 && !RestrictsPersonalCars(lane.m_RestrictedCarTypes);
+        }
+
+        public static bool RestrictsPersonalCars(CarTypes restrictions) =>
+            (restrictions & CarTypes.PersonalCar) != 0;
 
         public static bool TryGetEdgeDirectionFromNode(
             EntityManager entityManager,

@@ -42,7 +42,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 }
 
                 missingCount++;
-                Mod.LogDiagnostic($"[IntersectionTool] Pocket lane replacement not visible after apply original={FormatEntity(candidate.OriginalEdge)} pocket={FormatEntity(candidate.PocketEdge)} target={GetPrefabNameFromPrefab(candidate.TargetPrefab)} orientation={(candidate.InvertTarget ? "reversed" : "direct")} node={FormatEntity(candidate.Node)} splitNode={FormatEntity(candidate.SplitNode)}.");
+                Mod.LogDiagnostic($"[IntersectionTool] Pocket lane replacement not verified after apply original={FormatEntity(candidate.OriginalEdge)} pocket={FormatEntity(candidate.PocketEdge)} target={GetPrefabNameFromPrefab(candidate.TargetPrefab)} orientation={(candidate.InvertTarget ? "reversed" : "direct")} node={FormatEntity(candidate.Node)} splitNode={FormatEntity(candidate.SplitNode)} detail={visibleDetail}.");
             }
 
             Mod.LogDiagnostic($"[IntersectionTool] Pocket lane replacement verification complete verified={verifiedCount}, replacedEntity={replacedEntityCount}, missing={missingCount}.");
@@ -152,16 +152,26 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            if (candidate.TargetPrefab != candidate.SourcePrefab)
+            if (!EntityManager.TryGetComponent(edgeEntity, out Edge edge) ||
+                (edge.m_Start != candidate.Node && edge.m_End != candidate.Node) ||
+                !m_ReplacementPrefabMatcher.TryGetRuntimeRoadLaneProfile(edgeEntity, out RoadLaneProfile profile))
             {
-                detail = "prefab-match";
-                return true;
+                detail = "missing runtime composition or intersection endpoint";
+                return false;
             }
 
-            if (!m_ReplacementPrefabMatcher.TryGetRoadLaneProfile(edgeEntity, candidate.TargetPrefab, out RoadLaneProfile profile))
+            bool nodeIsStart = edge.m_Start == candidate.Node;
+            if (!candidate.CarRequirement.Matches(profile, nodeIsStart))
             {
-                detail = "same-prefab profile=missing";
+                detail = $"personalCarAccessMismatch nodeIsStart={nodeIsStart} road={profile.RoadCounts} cars={profile.PersonalCarCounts} restricted={profile.RestrictedCarCounts} required=({candidate.CarRequirement})";
+                Mod.LogDiagnostic($"[IntersectionTool] Skipping Traffic repair edge={FormatEntity(edgeEntity)} node={FormatEntity(candidate.Node)} {detail}.");
                 return false;
+            }
+
+            if (candidate.TargetPrefab != candidate.SourcePrefab)
+            {
+                detail = $"prefab-match cars={profile.PersonalCarCounts} required=({candidate.CarRequirement})";
+                return true;
             }
 
             RoadLaneCounts targetCounts = new RoadLaneCounts

@@ -139,7 +139,8 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             plan.ApproachesScanned++;
 
             List<LaneEndpoint> sourceEndpoints = new List<LaneEndpoint>(8);
-            CollectEdgeCarLaneEndpoints(sourceEdge, centerNode, EndpointRole.SourceEndAtNode, sourceEndpoints);
+            HashSet<int> restrictedSources = new HashSet<int>();
+            CollectEdgeCarLaneEndpoints(sourceEdge, centerNode, EndpointRole.SourceEndAtNode, sourceEndpoints, restrictedSources);
             TrafficLaneEndpointHelpers.SortByLateral(sourceEndpoints);
             if (sourceEndpoints.Count == 0)
             {
@@ -159,6 +160,12 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             for (int i = 0; i < approachConnectors.Count; i++)
             {
                 ConnectorLane connector = approachConnectors[i];
+                if (restrictedSources.Contains(connector.SourceLaneIndex))
+                {
+                    // Keep the complete existing Traffic source key for transit-only movements.
+                    continue;
+                }
+
                 CenterMovement movement = TrafficConnectorMovementClassifier.ClassifyCenterMovement(
                     EntityManager,
                     centerNode,

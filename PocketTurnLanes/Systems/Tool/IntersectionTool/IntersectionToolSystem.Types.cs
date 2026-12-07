@@ -2,6 +2,7 @@ using Colossal.Mathematics;
 using Game.Common;
 using Game.Net;
 using Game.Tools;
+using PocketTurnLanes.Tool.PrefabMatching;
 using PocketTurnLanes.Tool.Traffic;
 using Unity.Collections;
 using Unity.Entities;
@@ -164,6 +165,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             public int OriginalBackwardLanes;
             public int TargetForwardLanes;
             public int TargetBackwardLanes;
+            public PocketCarLaneRequirement CarRequirement;
             public int Attempt;
             public FarIntersectionTrafficSnapshot FarIntersectionSnapshot;
         }
@@ -199,6 +201,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             public int OriginalBackwardLanes;
             public int TargetForwardLanes;
             public int TargetBackwardLanes;
+            public PocketCarLaneRequirement CarRequirement;
             public NodeMergeDefinitionRequest MergeRequest;
             public TransitionConnectionSnapshot TransitionReverseSnapshot;
             public FarIntersectionTrafficSnapshot FarIntersectionSnapshot;
@@ -254,6 +257,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             public int OriginalBackwardLanes;
             public int TargetForwardLanes;
             public int TargetBackwardLanes;
+            public PocketCarLaneRequirement CarRequirement;
             public Entity TransitionOuterEdge;
             public TransitionConnectionSnapshot TransitionReverseSnapshot;
             public FarIntersectionTrafficSnapshot FarIntersectionSnapshot;

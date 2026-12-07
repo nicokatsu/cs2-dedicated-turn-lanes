@@ -157,6 +157,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             int extraTargetLaneIndex = selectedReverseTargets[extraTargetListIndex].LaneIndex;
 
             CollectConnectorLanes(request.SplitNode, request.PocketEdge, outerEdge, m_ExistingConnectorLanes);
+            ExcludeRestrictedConnectors(request, m_ExistingConnectorLanes);
             if (m_ExistingConnectorLanes.Count == 0)
             {
                 reason = $"roadMappingSkipped=balancedReverseWaitingForGeneratedConnectorTemplate source={m_ReverseSourceLanes.Count} target={m_ReverseTargetLanes.Count}";
@@ -244,6 +245,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             mappingSource = "none";
             reason = string.Empty;
             CollectConnectorLanes(request.SplitNode, request.PocketEdge, outerEdge, m_ExistingConnectorLanes);
+            ExcludeRestrictedConnectors(request, m_ExistingConnectorLanes);
             if (!TrafficLaneMappingBuilder.TryBuildStraightMappings(
                     m_ReverseSourceLanes,
                     m_ReverseTargetLanes,

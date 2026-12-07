@@ -21,9 +21,25 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             Entity edgeEntity,
             Entity splitNode,
             EndpointRole role,
-            List<LaneEndpoint> output)
+            List<LaneEndpoint> output,
+            HashSet<int> restrictedIndexes = null)
         {
             CollectEdgeLaneEndpoints(edgeEntity, splitNode, role, output, includeTrackOnly: false);
+            // Match the composition before filtering so neighbouring lanes keep their indices.
+            for (int i = output.Count - 1; i >= 0; i--)
+            {
+                LaneEndpoint endpoint = output[i];
+                if (!endpoint.PersonalCarsRestricted)
+                {
+                    continue;
+                }
+
+                restrictedIndexes?.Add(endpoint.LaneIndex);
+                output.RemoveAt(i);
+#if DEBUG
+                Mod.LogDiagnostic($"[SplitLaneConnectionFix] Preservation-only lane node={FormatEntity(splitNode)} edge={FormatEntity(edgeEntity)} lane={endpoint.LaneIndex} role={role} restricted={endpoint.RestrictedCarTypes}.");
+#endif
+            }
         }
 
         private void CollectEdgePreservationLaneEndpoints(
@@ -191,6 +207,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     LaneFlags = compositionLane.m_Flags,
                     CarFlags = carLane.m_Flags,
                     RoadTypes = hasCarLaneData ? carLaneData.m_RoadTypes : default,
+                    RestrictedCarTypes = hasCarLaneData ? carLaneData.m_RestrictedCarTypes : default,
                     TrackTypes = hasTrackLaneData ? trackLaneData.m_TrackTypes : default,
                     HasCarLaneData = hasCarLaneData,
                     HasTrackLaneData = hasTrackLaneData,

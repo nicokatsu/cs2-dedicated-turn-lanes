@@ -66,6 +66,12 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             out string detail)
         {
             continuationRoadCounts = continuationProfile.RoadCounts;
+            if (!prefabMatch.CarRequirement.Matches(continuationProfile, farNodeIsStartOnContinuation))
+            {
+                detail = $"continuationCars={FormatCounts(continuationProfile.PersonalCarCounts, farNodeIsStartOnContinuation)} required=({prefabMatch.CarRequirement})";
+                return false;
+            }
+
             if (!CountsMatchAtNodes(
                     prefabMatch.TargetCounts,
                     currentNodeIsStartOnShortEdge,

@@ -25,6 +25,8 @@ namespace PocketTurnLanes.Tool.Traffic
         public LaneFlags LaneFlags;
         public CarLaneFlags CarFlags;
         public RoadTypes RoadTypes;
+        public Game.Vehicles.CarTypes RestrictedCarTypes;
+        public bool PersonalCarsRestricted => NetTopologyHelpers.RestrictsPersonalCars(RestrictedCarTypes);
         public TrackTypes TrackTypes;
         public bool HasCarLaneData;
         public bool HasTrackLaneData;

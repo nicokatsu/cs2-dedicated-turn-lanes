@@ -61,6 +61,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             HashSet<ConnectionKey> expected = TrafficConnectionKeySets.FromMappings(mappings);
 
             CollectConnectorLanes(request.SplitNode, sourceEdge, targetEdge, m_ExistingConnectorLanes);
+            ExcludeRestrictedConnectors(request, m_ExistingConnectorLanes);
             HashSet<ConnectionKey> actual = TrafficConnectionKeySets.FromConnectors(m_ExistingConnectorLanes);
 
             bool matches = expected.SetEquals(actual);

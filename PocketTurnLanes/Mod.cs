@@ -40,7 +40,7 @@ namespace PocketTurnLanes
 
         public void OnLoad(UpdateSystem updateSystem)
         {
-            LogEssential($"{DisplayName} {nameof(OnLoad)} channel={ModChannel} modId={ModId} bindingGroup={BindingGroup}");
+            LogEssential($"{DisplayName} {nameof(OnLoad)} version={typeof(Mod).Assembly.GetName().Version} channel={ModChannel} modId={ModId} bindingGroup={BindingGroup} laneAccess=CarLaneData.m_RestrictedCarTypes/PersonalCar");
 
             InitializeSettings();
             LogCurrentModAsset();

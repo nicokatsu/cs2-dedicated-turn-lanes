@@ -95,6 +95,12 @@ namespace PocketTurnLanes.Tool.Traffic
                 return false;
             }
 
+            if (branchSource.PersonalCarsRestricted || branchTarget.PersonalCarsRestricted)
+            {
+                reason = $"branch restricted for personal cars source={branchSourceLaneIndex}:{branchSource.RestrictedCarTypes} target={extraTargetLaneIndex}:{branchTarget.RestrictedCarTypes}";
+                return false;
+            }
+
             PathMethod branchMethod = TrafficPathMethods.GetMappingMethod(branchSource, branchTarget);
             result.Add(new LaneMapping
             {

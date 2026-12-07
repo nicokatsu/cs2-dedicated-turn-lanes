@@ -193,6 +193,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             HashSet<ConnectionKey> expected = TrafficConnectionKeySets.FromMappings(mappings);
 
             CollectConnectorLanes(request.SplitNode, sourceEdge, targetEdge, subLanes, m_ConnectorLanes);
+            ExcludeRestrictedConnectors(request, m_ConnectorLanes);
             if (m_ConnectorLanes.Count == 0)
             {
                 reason = $"{direction} no existing connector lanes to use as templates sourceEdge={FormatEntity(sourceEdge)} targetEdge={FormatEntity(targetEdge)}";
@@ -281,6 +282,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             HashSet<ConnectionKey> expected = TrafficConnectionKeySets.FromMappings(mappings);
 
             CollectConnectorLanes(request.SplitNode, sourceEdge, targetEdge, subLanes, m_ConnectorLanes);
+            ExcludeRestrictedConnectors(request, m_ConnectorLanes);
             if (m_ConnectorLanes.Count == 0)
             {
                 reason = $"{direction} no existing connector lanes to use as templates sourceEdge={FormatEntity(sourceEdge)} targetEdge={FormatEntity(targetEdge)}";
