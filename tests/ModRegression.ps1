@@ -1,6 +1,7 @@
 # Runs the lane suite and checks system-independent tool and Traffic behavior without opening a city.
 param([string]$AssemblyPath = "$env:CSII_LOCALMODSPATH\DedicatedTurnLanesDev\DedicatedTurnLanesDev.dll")
 . "$PSScriptRoot\CarLaneAccess.ps1" -AssemblyPath $AssemblyPath
+& "$PSScriptRoot\CustomRoadAssetMatches.ps1" -Mod $mod
 
 $toolName = 'PocketTurnLanes.Systems.Tool.IntersectionTool.IntersectionToolLifecycle'
 $command = $mod.GetType("$toolName+PendingToolCommand", $true)

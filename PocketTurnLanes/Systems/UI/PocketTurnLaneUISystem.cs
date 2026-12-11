@@ -17,9 +17,10 @@ namespace PocketTurnLanes.Systems.UI
             base.OnCreate();
 
             m_IntersectionToolSystem = World.GetOrCreateSystemManaged<IntersectionToolSystem>();
-            m_IntersectionToolSystem.ToolEnabledChanged += OnToolEnabledChanged;
+            m_IntersectionToolSystem.ToolEnabledChanged += UpdateToolEnabledBinding;
 
             AddBinding(m_ToolEnabledBinding = new ValueBinding<bool>(BindingGroup, "ToolEnabled", false));
+            // Road Builder may register city-specific prefabs after UI creation. Refresh on activation.
             AddBinding(m_CustomRoadAssetMatchStateBinding = new ValueBinding<string>(BindingGroup, "CustomRoadAssetMatchState", "{}"));
             AddBinding(new TriggerBinding(BindingGroup, "ToggleTool", ToggleTool));
             AddBinding(new CallBinding<string, string>(BindingGroup, "SearchCustomRoadAssetSources", SearchCustomRoadAssetSources, new StringReader()));
@@ -27,14 +28,13 @@ namespace PocketTurnLanes.Systems.UI
             AddBinding(new CallBinding<string, string, string, string>(BindingGroup, "SearchCustomRoadAssetTargets", SearchCustomRoadAssetTargets, new StringReader(), new StringReader(), new StringReader()));
             AddBinding(new CallBinding<string, string, string, string>(BindingGroup, "SetCustomRoadAssetMatch", SetCustomRoadAssetMatch, new StringReader(), new StringReader(), new StringReader()));
             AddBinding(new CallBinding<string, string, string>(BindingGroup, "DeleteCustomRoadAssetMatch", DeleteCustomRoadAssetMatch, new StringReader(), new StringReader()));
-            RefreshCustomRoadAssetMatchStateBinding();
         }
 
         protected override void OnDestroy()
         {
             if (m_IntersectionToolSystem != null)
             {
-                m_IntersectionToolSystem.ToolEnabledChanged -= OnToolEnabledChanged;
+                m_IntersectionToolSystem.ToolEnabledChanged -= UpdateToolEnabledBinding;
             }
 
             base.OnDestroy();
@@ -61,11 +61,10 @@ namespace PocketTurnLanes.Systems.UI
         private string SearchCustomRoadAssetTargets(string sourcePrefabName, string query, string sourceFeatureMask) =>
             RefreshAfterQuery(Matches.SearchCustomRoadAssetTargetsJson(sourcePrefabName, query, sourceFeatureMask));
 
-        // Queries may clean invalid rules. Mutations already return the complete updated state.
-        private string RefreshAfterQuery(string result)
+        private string RefreshAfterQuery((string Result, string State) query)
         {
-            RefreshCustomRoadAssetMatchStateBinding();
-            return result;
+            UpdateCustomRoadAssetMatchStateBinding(query.State);
+            return query.Result;
         }
 
         private string SetCustomRoadAssetMatch(string sourcePrefabName, string targetPrefabName, string sourceFeatureMask) =>
@@ -94,25 +93,10 @@ namespace PocketTurnLanes.Systems.UI
             }
 
             m_ToolEnabledBinding.Update(enabled);
-        }
-
-        private void OnToolEnabledChanged(bool enabled)
-        {
-            UpdateToolEnabledBinding(enabled);
             if (enabled)
             {
-                RefreshCustomRoadAssetMatchStateBinding();
+                UpdateCustomRoadAssetMatchStateBinding(Matches.GetCustomRoadAssetMatchStateJson());
             }
-        }
-
-        private void RefreshCustomRoadAssetMatchStateBinding()
-        {
-            if (m_IntersectionToolSystem == null)
-            {
-                return;
-            }
-
-            UpdateCustomRoadAssetMatchStateBinding(Matches.GetCustomRoadAssetMatchStateJson());
         }
 
         private string UpdateCustomRoadAssetMatchStateBinding(string stateJson)

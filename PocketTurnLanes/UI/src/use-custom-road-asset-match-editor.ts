@@ -119,8 +119,12 @@ export function useCustomRoadAssetMatchEditor(localization: Localization) {
         }
 
         setSelectedTarget(target);
-        await setCustomRoadAssetMatch(selectedSource, target, selectedSourceFeatureMask);
-    }, [selectedSource, selectedSourceFeatureMask]);
+        // A legacy rule can still occupy its original key while a more specific target is unavailable.
+        const current = findRuleForSource(rules, selectedSource, selectedSourceFeatureMask);
+        const storedMask = current?.sourceFeatureMask ?? selectedSourceFeatureMask;
+        const directionChanged = hasSourceFeature(storedMask ^ selectedSourceFeatureMask, sourceFeatureMasks.reverse);
+        await setCustomRoadAssetMatch(selectedSource, target, directionChanged ? selectedSourceFeatureMask : storedMask);
+    }, [rules, selectedSource, selectedSourceFeatureMask]);
 
     const editRule = useCallback((rule: RoadAssetRule) => {
         openEditor();
@@ -129,7 +133,7 @@ export function useCustomRoadAssetMatchEditor(localization: Localization) {
 
     const deleteRule = useCallback(async (rule: RoadAssetRule) => {
         const mask = getRuleSourceFeatureMask(rule);
-        await deleteCustomRoadAssetMatch(rule.source, mask);
+        await deleteCustomRoadAssetMatch(rule.source, rule.sourceFeatureMask ?? mask);
         if (isSameOption(selectedSource, rule.source) && selectedSourceFeatureMask === mask) {
             setSelectedTarget(null);
         }

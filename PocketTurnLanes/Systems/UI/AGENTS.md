@@ -12,4 +12,4 @@ Searches and edits are grouped by source and feature mask. Preserve compatibilit
 
 Publish `CustomRoadAssetMatchState` and expose source selection, source/target search, set and delete calls. Target eligibility depends on the source feature mask. Refresh saved rules when enabling the tool. Preserve the set binding's positional order of source, target, then mask.
 
-Use the tool's per-world `CustomRoadAssetMatchQueries`. Searches return refreshed state after cleanup. Set and delete publish the state returned by the mutation.
+Leave the binding empty during UI creation, since city-specific prefabs may still be loading. Refresh on tool activation and use the tool's per-world `CustomRoadAssetMatchQueries` to return the search result and refreshed state in one pass. Set and delete address the stored key before refreshing. Only visible rules contribute to `ruleCount`, and only removed rules contribute to `cleanedInvalidRules`. See [saved match availability](../../Tool/AGENTS.prefab-matching.md#saved-rules-and-access).

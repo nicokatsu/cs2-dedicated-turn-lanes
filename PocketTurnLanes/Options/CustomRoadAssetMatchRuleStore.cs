@@ -1,54 +1,30 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Threading.Tasks;
-using Colossal.IO.AssetDatabase;
 using Colossal.Json;
 using PocketTurnLanes.Diagnostics;
 using PocketTurnLanes.Tool.Json;
 
 namespace PocketTurnLanes.Options
 {
-    internal delegate bool CustomRoadAssetMatchRuleValidator(
-        string sourcePrefabName,
-        CustomRoadAssetSourceFeatures sourceFeatures,
-        string targetPrefabName,
-        out string detail);
-
-    internal delegate bool CustomRoadAssetMandatorySourceFeatureProvider(
-        string sourcePrefabName,
-        out CustomRoadAssetSourceFeatures mandatoryFeatures,
-        out string detail);
-
     internal sealed class CustomRoadAssetMatchRuleStore
     {
         private const string VersionedKeyPrefix = "v2|";
 
-        private readonly DedicatedTurnLaneSettings m_Settings;
+        private readonly Action<string, string> m_Save;
+        private readonly Action<string> m_Log;
+        private int m_LastUnavailableCount;
         private readonly Dictionary<RuleKey, string> m_Rules =
             new Dictionary<RuleKey, string>();
 
-        internal CustomRoadAssetMatchRuleStore(DedicatedTurnLaneSettings settings)
+        internal CustomRoadAssetMatchRuleStore(string json, Action<string, string> save, Action<string> log)
         {
-            m_Settings = settings;
-            Reload();
+            m_Save = save;
+            m_Log = log;
+            Reload(json);
         }
 
         internal int Count => m_Rules.Count;
-
-        internal List<CustomRoadAssetMatchRule> GetSnapshot()
-        {
-            List<CustomRoadAssetMatchRule> snapshot = new List<CustomRoadAssetMatchRule>(m_Rules.Count);
-            foreach (KeyValuePair<RuleKey, string> rule in m_Rules)
-            {
-                snapshot.Add(new CustomRoadAssetMatchRule(
-                    rule.Key.SourcePrefabName,
-                    rule.Key.SourceFeatures,
-                    rule.Value));
-            }
-
-            return snapshot;
-        }
 
         internal bool TryGetTargetPrefabName(
             string sourcePrefabName,
@@ -143,134 +119,112 @@ namespace PocketTurnLanes.Options
             }
 
             RuleKey key = new RuleKey(sourcePrefabName, sourceFeatures);
-            if (!m_Rules.Remove(key))
+            if (!m_Rules.TryGetValue(key, out string targetPrefabName))
             {
                 detail = "not-found";
                 return false;
             }
 
-            Save($"delete sourcePrefab={sourcePrefabName} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)}");
+            m_Rules.Remove(key);
+            Save($"delete sourcePrefab={sourcePrefabName} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} targetPrefab={targetPrefabName}");
             detail = "deleted";
             return true;
         }
 
-        internal int CleanInvalidRules(CustomRoadAssetMatchRuleValidator validator, string reason)
+        internal List<CustomRoadAssetMatchRule> Refresh(
+            Func<CustomRoadAssetMatchRule, StoredMatchValidation> validate, string reason, out int cleaned)
         {
-            if (validator == null || m_Rules.Count == 0)
-            {
-                return 0;
-            }
-
-            List<RuleKey> invalidRules = null;
+            // Decide availability before changing any keys. A hidden exact rule may share
+            // its canonical key with a visible legacy fallback (or vice versa).
+            var winners = new Dictionary<RuleKey, CanonicalRulePlan>();
+            var deferred = new HashSet<RuleKey>();
+            var migrations = new List<(RuleKey Original, RuleKey Canonical)>();
+            var incompatible = new List<RuleKey>();
+            int unavailable = 0;
+            string sample = null;
             foreach (KeyValuePair<RuleKey, string> rule in m_Rules)
             {
-                if (validator(
-                        rule.Key.SourcePrefabName,
-                        rule.Key.SourceFeatures,
-                        rule.Value,
-                        out string detail))
+                RuleKey key = rule.Key;
+                StoredMatchValidation result = validate(
+                    new CustomRoadAssetMatchRule(key.SourcePrefabName, key.SourceFeatures, rule.Value));
+                RuleKey canonical = new RuleKey(key.SourcePrefabName, key.SourceFeatures | result.MandatoryFeatures);
+                if (result.Status == StoredMatchStatus.Unavailable)
+                {
+                    deferred.Add(canonical);
+                    unavailable++;
+                    sample ??= $"sourcePrefab={key.SourcePrefabName} sourceFeatures={key.SourceFeatures} targetPrefab={rule.Value} validation={result.Detail}";
+#if DEBUG
+                    ModLogger.LogDiagnostic($"[CustomRoadAssetMatch] Deferred sourcePrefab={key.SourcePrefabName} sourceFeatures={key.SourceFeatures} targetPrefab={rule.Value} reason={reason} validation={result.Detail}.");
+#endif
+                    continue;
+                }
+
+                if (result.Status == StoredMatchStatus.Incompatible)
+                {
+                    incompatible.Add(key);
+                    m_Log($"[CustomRoadAssetMatch] Removing incompatible rule sourcePrefab={key.SourcePrefabName} sourceFeatures={key.SourceFeatures} targetPrefab={rule.Value} reason={reason} validation={result.Detail}.");
+                    continue;
+                }
+
+                bool migrate = !key.Equals(canonical);
+                if (migrate)
+                {
+                    migrations.Add((key, canonical));
+                }
+
+                int preference = GetCanonicalRulePreferenceScore(key.SourceFeatures, migrate);
+                if (!winners.TryGetValue(canonical, out CanonicalRulePlan current) || preference > current.PreferenceScore)
+                {
+                    winners[canonical] = new CanonicalRulePlan(key, rule.Value, preference);
+                }
+            }
+
+            if (unavailable != m_LastUnavailableCount)
+            {
+                m_Log($"[CustomRoadAssetMatch] Availability changed reason={reason} deferred={unavailable} previous={m_LastUnavailableCount} sample=({sample ?? "none"}).");
+                m_LastUnavailableCount = unavailable;
+            }
+
+            int before = m_Rules.Count;
+            foreach (RuleKey key in incompatible)
+            {
+                m_Rules.Remove(key);
+            }
+
+            int migrated = 0;
+            foreach (var migration in migrations)
+            {
+                if (deferred.Contains(migration.Canonical))
                 {
                     continue;
                 }
 
-                invalidRules ??= new List<RuleKey>();
-                invalidRules.Add(rule.Key);
-                ModLogger.LogEssential($"[CustomRoadAssetMatch] Removing invalid rule sourcePrefab={rule.Key.SourcePrefabName} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(rule.Key.SourceFeatures)} targetPrefab={rule.Value} reason={reason} validation={detail}.");
+                RuleKey key = migration.Original;
+                m_Log($"[CustomRoadAssetMatch] Canonicalizing sourcePrefab={key.SourcePrefabName} sourceFeatures={key.SourceFeatures} targetPrefab={m_Rules[key]} canonicalFeatures={migration.Canonical.SourceFeatures} keptTarget={winners[migration.Canonical].TargetPrefabName} reason={reason}.");
+                m_Rules.Remove(key);
+                migrated++;
             }
 
-            if (invalidRules == null)
+            var visible = new List<CustomRoadAssetMatchRule>(winners.Count);
+            foreach (KeyValuePair<RuleKey, CanonicalRulePlan> winner in winners)
             {
-                return 0;
-            }
-
-            for (int i = 0; i < invalidRules.Count; i++)
-            {
-                m_Rules.Remove(invalidRules[i]);
-            }
-
-            Save($"clean-invalid reason={reason} removed={invalidRules.Count}");
-            return invalidRules.Count;
-        }
-
-        internal int CanonicalizeMandatorySourceFeatures(
-            CustomRoadAssetMandatorySourceFeatureProvider mandatoryFeatureProvider,
-            string reason)
-        {
-            if (mandatoryFeatureProvider == null || m_Rules.Count == 0)
-            {
-                return 0;
-            }
-
-            Dictionary<RuleKey, CanonicalRulePlan> canonicalRules =
-                new Dictionary<RuleKey, CanonicalRulePlan>(m_Rules.Count);
-            int changed = 0;
-            foreach (KeyValuePair<RuleKey, string> rule in m_Rules)
-            {
-                RuleKey canonicalKey = rule.Key;
-                CustomRoadAssetSourceFeatures mandatoryFeatures = CustomRoadAssetSourceFeatures.None;
-                string mandatoryDetail = string.Empty;
-                if (mandatoryFeatureProvider(
-                        rule.Key.SourcePrefabName,
-                        out mandatoryFeatures,
-                        out mandatoryDetail))
+                CanonicalRulePlan plan = winner.Value;
+                RuleKey key = deferred.Contains(winner.Key) ? plan.OriginalKey : winner.Key;
+                if (!key.Equals(plan.OriginalKey))
                 {
-                    mandatoryFeatures = CustomRoadAssetSourceFeatureUtility.Normalize(mandatoryFeatures) &
-                                        (CustomRoadAssetSourceFeatures.Tram |
-                                         CustomRoadAssetSourceFeatures.PublicTransport);
-                    canonicalKey = new RuleKey(
-                        rule.Key.SourcePrefabName,
-                        rule.Key.SourceFeatures | mandatoryFeatures);
+                    m_Rules.Add(key, plan.TargetPrefabName);
                 }
 
-                bool isChanged = !rule.Key.Equals(canonicalKey);
-                int preferenceScore = GetCanonicalRulePreferenceScore(rule.Key.SourceFeatures, isChanged);
-                CanonicalRulePlan plan = new CanonicalRulePlan(
-                    rule.Key,
-                    rule.Value,
-                    preferenceScore);
-
-                if (!canonicalRules.TryGetValue(canonicalKey, out CanonicalRulePlan existingPlan))
-                {
-                    canonicalRules.Add(canonicalKey, plan);
-                    if (isChanged)
-                    {
-                        changed++;
-                        ModLogger.LogEssential($"[CustomRoadAssetMatch] Canonicalizing rule sourcePrefab={rule.Key.SourcePrefabName} oldSourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(rule.Key.SourceFeatures)} newSourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(canonicalKey.SourceFeatures)} mandatorySourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(mandatoryFeatures)} targetPrefab={rule.Value} reason={reason} detail={mandatoryDetail}.");
-                    }
-
-                    continue;
-                }
-
-                if (preferenceScore > existingPlan.PreferenceScore)
-                {
-                    canonicalRules[canonicalKey] = plan;
-                    changed++;
-                    ModLogger.LogEssential($"[CustomRoadAssetMatch] Removing duplicate canonical rule sourcePrefab={existingPlan.OriginalKey.SourcePrefabName} oldSourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(existingPlan.OriginalKey.SourceFeatures)} canonicalSourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(canonicalKey.SourceFeatures)} removedTargetPrefab={existingPlan.TargetPrefabName} keptTargetPrefab={rule.Value} reason={reason} keptRuleWasMoreSpecific=true.");
-                    if (isChanged)
-                    {
-                        ModLogger.LogEssential($"[CustomRoadAssetMatch] Canonicalizing rule sourcePrefab={rule.Key.SourcePrefabName} oldSourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(rule.Key.SourceFeatures)} newSourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(canonicalKey.SourceFeatures)} mandatorySourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(mandatoryFeatures)} targetPrefab={rule.Value} reason={reason} detail={mandatoryDetail}.");
-                    }
-                }
-                else
-                {
-                    changed++;
-                    ModLogger.LogEssential($"[CustomRoadAssetMatch] Removing duplicate canonical rule sourcePrefab={rule.Key.SourcePrefabName} oldSourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(rule.Key.SourceFeatures)} canonicalSourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(canonicalKey.SourceFeatures)} removedTargetPrefab={rule.Value} keptTargetPrefab={existingPlan.TargetPrefabName} reason={reason} keptRuleWasMoreSpecific={existingPlan.PreferenceScore > preferenceScore}.");
-                }
+                visible.Add(new CustomRoadAssetMatchRule(key.SourcePrefabName, key.SourceFeatures, plan.TargetPrefabName));
             }
 
-            if (changed == 0)
+            cleaned = before - m_Rules.Count;
+            if (migrated != 0 || cleaned != 0)
             {
-                return 0;
+                Save($"refresh reason={reason} migrated={migrated} removed={cleaned}");
             }
 
-            m_Rules.Clear();
-            foreach (KeyValuePair<RuleKey, CanonicalRulePlan> rule in canonicalRules)
-            {
-                m_Rules.Add(rule.Key, rule.Value.TargetPrefabName);
-            }
-
-            Save($"canonicalize-mandatory-source-features reason={reason} changed={changed}");
-            return changed;
+            return visible;
         }
 
         private void TryAddCandidateRule(
@@ -295,10 +249,9 @@ namespace PocketTurnLanes.Options
             rules.Add(new CustomRoadAssetMatchRule(sourcePrefabName, sourceFeatures, targetPrefabName));
         }
 
-        private void Reload()
+        private void Reload(string raw)
         {
             m_Rules.Clear();
-            string raw = m_Settings?.CustomRoadAssetMatchesJson;
             if (string.IsNullOrWhiteSpace(raw))
             {
                 return;
@@ -335,19 +288,7 @@ namespace PocketTurnLanes.Options
             }
         }
 
-        private void Save(string reason)
-        {
-            if (m_Settings == null)
-            {
-                return;
-            }
-
-            m_Settings.CustomRoadAssetMatchesJson = SerializeRules();
-            ModLogger.LogEssential($"[CustomRoadAssetMatch] Rules saved reason={reason} count={m_Rules.Count} settingsAssetName=\"{DedicatedTurnLaneSettings.SettingsAssetName}\".");
-            AssetDatabase.global.SaveSpecificSetting(DedicatedTurnLaneSettings.SettingsAssetName).ContinueWith(
-                task => ModLogger.LogException(task.Exception, "[CustomRoadAssetMatch] Failed to save custom road asset match rules."),
-                TaskContinuationOptions.OnlyOnFaulted);
-        }
+        private void Save(string reason) => m_Save(SerializeRules(), $"{reason} count={m_Rules.Count}");
 
         private string SerializeRules()
         {

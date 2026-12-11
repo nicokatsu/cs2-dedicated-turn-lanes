@@ -124,7 +124,9 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                         return true;
                     }
 
-                    Mod.LogEssential($"[CustomRoadAssetMatch] Preferred target rejected; trying next custom rule or automatic matcher sourceEdge={FormatEntity(edgeEntity)} sourcePrefab={GetPrefabName(edgeEntity)} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} ruleFeatures={CustomRoadAssetSourceFeatureUtility.Format(rule.SourceFeatures)} targetPrefabName={rule.TargetPrefabName} nodeSide={(nodeIsStart ? "start" : "end")} candidateIndex={i + 1}/{customRules.Count} reason={customDetail}.");
+#if DEBUG
+                    Mod.LogDiagnostic($"[CustomRoadAssetMatch] Preferred target rejected, trying next custom rule or automatic matcher sourceEdge={FormatEntity(edgeEntity)} sourcePrefab={GetPrefabName(edgeEntity)} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} ruleFeatures={CustomRoadAssetSourceFeatureUtility.Format(rule.SourceFeatures)} targetPrefabName={rule.TargetPrefabName} nodeSide={(nodeIsStart ? "start" : "end")} candidateIndex={i + 1}/{customRules.Count} reason={customDetail}.");
+#endif
                 }
             }
 
@@ -363,16 +365,14 @@ namespace PocketTurnLanes.Tool.PrefabMatching
         }
 
 
-        private bool TryBuildCandidateReplacementContext(
+        private RoadAssetMatchFailure GetCandidateExclusion(
             Entity candidatePrefab,
-            SourceReplacementContext source,
+            bool candidateIsSourcePrefab,
+            string candidateName,
             ref ReplacementSearchStats stats,
-            out CandidateReplacementContext context)
+            out bool candidateLooksLikeRoadBuilder)
         {
-            context = default;
-
-            bool candidateIsSourcePrefab = candidatePrefab == source.Prefab;
-            string candidateName = PrefabDiagnosticFormat.GetPrefabName(m_PrefabSystem, candidatePrefab);
+            candidateLooksLikeRoadBuilder = false;
             if (!candidateIsSourcePrefab &&
                 m_UnlockSystem != null &&
                 m_PrefabSystem.TryGetPrefab(candidatePrefab, out PrefabBase candidatePrefabBase) &&
@@ -382,7 +382,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 stats.AddLockedSample(
                     $"candidate={candidateName} entity={FormatEntity(candidatePrefab)} isSource={candidateIsSourcePrefab} locked=True",
                     12);
-                return false;
+                return RoadAssetMatchFailure.Locked;
             }
 
             m_RoadBuilderPrefabSemantics.GetComponentProfile(
@@ -390,7 +390,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 out bool candidateHasRoadBuilderComponent,
                 out bool candidateIsDiscardedRoadBuilderPrefab,
                 out string candidateRoadBuilderComponentDetail);
-            bool candidateLooksLikeRoadBuilder =
+            candidateLooksLikeRoadBuilder =
                 candidateHasRoadBuilderComponent ||
                 RoadBuilderPrefabSemantics.LooksLikeRoadPrefabName(candidateName);
 
@@ -400,7 +400,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 stats.AddRoadBuilderDiscardedSample(
                     $"candidate={candidateName} entity={FormatEntity(candidatePrefab)} isSource={candidateIsSourcePrefab} {candidateRoadBuilderComponentDetail}",
                     8);
-                return false;
+                return RoadAssetMatchFailure.Discarded;
             }
 
             if (candidateLooksLikeRoadBuilder)
@@ -416,7 +416,7 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                         stats.AddRoadBuilderNotInPlaysetSample(
                             $"candidate={candidateName} entity={FormatEntity(candidatePrefab)} isSource={candidateIsSourcePrefab} {candidateRoadBuilderComponentDetail} {candidateRoadBuilderVisibilityDetail}",
                             8);
-                        return false;
+                        return RoadAssetMatchFailure.NotInPlayset;
                     }
                 }
                 else
@@ -426,6 +426,24 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                         $"candidate={candidateName} entity={FormatEntity(candidatePrefab)} isSource={candidateIsSourcePrefab} {candidateRoadBuilderComponentDetail} {candidateRoadBuilderVisibilityDetail}",
                         8);
                 }
+            }
+
+            return RoadAssetMatchFailure.None;
+        }
+
+        private bool TryBuildCandidateReplacementContext(
+            Entity candidatePrefab,
+            SourceReplacementContext source,
+            ref ReplacementSearchStats stats,
+            out CandidateReplacementContext context)
+        {
+            context = default;
+            bool candidateIsSourcePrefab = candidatePrefab == source.Prefab;
+            string candidateName = PrefabDiagnosticFormat.GetPrefabName(m_PrefabSystem, candidatePrefab);
+            if (GetCandidateExclusion(candidatePrefab, candidateIsSourcePrefab, candidateName,
+                    ref stats, out bool candidateLooksLikeRoadBuilder) != RoadAssetMatchFailure.None)
+            {
+                return false;
             }
 
             if (!EntityManager.TryGetComponent(candidatePrefab, out RoadData candidateRoadData))
