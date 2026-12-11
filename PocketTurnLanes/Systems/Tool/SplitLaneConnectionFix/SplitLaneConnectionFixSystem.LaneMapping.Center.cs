@@ -97,7 +97,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 {
                     LaneEntity = laneEntity,
                     SourceLaneIndex = sourceLaneIndex,
-                    TargetListIndex = targetListIndex,
                     TargetLaneIndex = selectedTargets[targetListIndex].LaneIndex,
                     TargetEdge = targetEdge,
                     Turn = connectorTurn,
@@ -105,7 +104,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 });
             }
 
-            diagnostics = FormatCenterTurnDiagnostics(selectedTargets, leftCounts, rightCounts, straightCounts, m_CenterTurnCandidates);
+            diagnostics = TrafficRepairDiagnosticFormat.FormatCenterTurnDiagnostics(selectedTargets, leftCounts, rightCounts, straightCounts, m_CenterTurnCandidates);
             if (!TrafficCenterTurnTargetSelector.TrySelectExtraTarget(
                     selectedTargets,
                     leftCounts,
@@ -488,7 +487,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             out string diagnostics,
             string trailingFields = null)
         {
-            string countDiagnostics = FormatCenterTurnDiagnostics(
+            string countDiagnostics = TrafficRepairDiagnosticFormat.FormatCenterTurnDiagnostics(
                 selectedTargets,
                 leftCounts,
                 rightCounts,

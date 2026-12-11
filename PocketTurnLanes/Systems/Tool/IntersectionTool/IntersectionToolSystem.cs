@@ -26,6 +26,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
         private const float BalancedRetryPreviewSplitNodePositionTolerance = 1f;
         private const int BalancedRetryMinimumApplyDelayFrames = 2;
         private const int MaxReplacementPreviewWaitFrames = 6;
+        private const int ReplacementPreviewStabilizeFrames = 2;
+        private const int ReplacementPreviewSettleFrames = 1;
         private const float SplitNodePositionTolerance = 2.5f;
         private const float PocketEdgeLengthTolerance = 4f;
         private const float MergedEdgeLengthTolerance = 12f;
@@ -52,38 +54,39 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
         private Entity m_PreviewEdge = Entity.Null;
         private PropertyInfo m_DisplayOverridePropertyInfo;
         private bool m_ClearSplitDefinitions;
-        private bool m_PreviewDirty;
-        private bool m_PreviewReady;
-        private bool m_ApplyPreviewNextFrame;
+        private readonly IntersectionPreviewState m_PreviewState = new IntersectionPreviewState();
         private bool m_ApplyRetryNextFrame;
         private bool m_ApplyReplacementNextFrame;
         private bool m_RebuildSplitPreviewForApply;
-        private bool m_PreviewValidationPending;
         private bool m_VerifyAppliedSplits;
         private bool m_VerifyAppliedReplacements;
         private bool m_VerifyAppliedNodeMerges;
         private bool m_HasReplacementPreviewDefinitions;
-        private bool m_HasShortEdgeReplacementPreviewDefinitions;
-        private bool m_NormalReplacementPreviewDefinitionsQueued;
-        private bool m_ShortEdgeReplacementPreviewAttempted;
         private bool m_NodeMergeDefinitionsReadyForApply;
         private int m_PreviewCreatedFrame = -1;
         private int m_NodeMergeVerificationStartedFrame = -1;
         private int m_PreviewEdgeCount;
         private int m_ShortEdgeReplacementPreviewQueuedCount;
+        private int m_NormalReplacementPreviewQueuedCount;
+        private int m_NormalReplacementPreviewStartedFrame = -1;
+        private int m_NormalReplacementPreviewCompletedFrame = -1;
         private readonly List<SplitCandidate> m_PreviewCandidates = new List<SplitCandidate>();
         private readonly List<SplitCandidate> m_NextPreviewCandidates = new List<SplitCandidate>();
         private readonly List<SplitCandidate> m_AppliedCandidates = new List<SplitCandidate>();
         private readonly List<NodeMergeCandidate> m_PreviewNodeMergeCandidates = new List<NodeMergeCandidate>();
         private readonly List<NodeMergeCandidate> m_AppliedNodeMergeCandidates = new List<NodeMergeCandidate>();
+        private readonly List<ReplacementPreviewPlan> m_NormalReplacementPreviewPlanBuffer = new List<ReplacementPreviewPlan>();
         private readonly List<ReplacementCandidate> m_QueuedReplacementCandidates = new List<ReplacementCandidate>();
         private readonly List<ReplacementCandidate> m_AppliedReplacementCandidates = new List<ReplacementCandidate>();
         private readonly List<ReplacementCandidate> m_PendingLaneRepairCandidates = new List<ReplacementCandidate>();
         private JobHandle m_LastToolUpdateJobHandle;
+        private readonly IntersectionToolLifecycle m_Lifecycle = new IntersectionToolLifecycle();
+
+        internal CustomRoadAssetMatchQueries CustomRoadAssetMatches { get; private set; }
 
         public event Action<bool> ToolEnabledChanged;
 
-        public bool IsToolEnabled { get; private set; }
+        public bool IsToolEnabled => m_Lifecycle.IsEnabled;
         public bool Underground { get; set; }
 
         protected override void OnCreate()
@@ -94,6 +97,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             m_ToolOutputBarrier = World.GetOrCreateSystemManaged<ToolOutputBarrier>();
             m_ValidationSystem = World.GetOrCreateSystemManaged<ValidationSystem>();
             m_NodeReductionSystem = World.GetOrCreateSystemManaged<NodeReductionSystem>();
+            InitializeToolEntryPrefabSystem();
             m_SplitLaneConnectionFixSystem = Mod.TrafficLaneConnectionFixEnabled
                 ? World.GetOrCreateSystemManaged<SplitLaneConnectionFixSystem>()
                 : null;
@@ -120,11 +124,15 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             m_ReplacementPrefabMatcher = new ReplacementPrefabMatcher(
                 EntityManager,
                 m_PrefabSystem,
+                World.GetOrCreateSystemManaged<UnlockSystem>(),
                 m_RoadPrefabQuery,
                 () => GetBufferLookup<NetSubSection>(true),
                 () => GetBufferLookup<NetSectionPiece>(true),
                 () => GetComponentLookup<NetLaneData>(true),
-                () => GetBufferLookup<NetPieceLane>(true));
+                () => GetBufferLookup<NetPieceLane>(true),
+                (sourcePrefabName, sourceFeatures) =>
+                    Mod.CustomRoadAssetMatchRules?.GetCandidateRules(sourcePrefabName, sourceFeatures));
+            CustomRoadAssetMatches = new CustomRoadAssetMatchQueries(m_ReplacementPrefabMatcher);
             m_DisplayOverridePropertyInfo = typeof(Game.Input.ProxyAction).GetProperty("displayOverride");
             m_ToolSystem.EventToolChanged += ToolChanged;
 
@@ -138,18 +146,15 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 
             try
             {
-                JobHandle cleanupHandle = ClearDefinitionsAndResetForToolExit(
-                    m_LastToolUpdateJobHandle,
-                    "system destroy",
-                    true,
-                    out string cleanupDetail);
-                cleanupHandle.Complete();
-                Mod.LogDiagnostic($"[IntersectionTool] Destroy cleanup complete. {cleanupDetail}");
+                m_LastToolUpdateJobHandle.Complete();
+                string cleanupDetail = ResetToolStateForExitWithoutDefinitionDestroy("system destroy", true);
+                Mod.LogDiagnostic($"[IntersectionTool] Destroy state cleanup complete without ToolOutputBarrier definition destroy. {cleanupDetail}");
             }
             catch (Exception ex)
             {
                 SetVanillaMutationSystemsEnabled(true);
-                Mod.LogException(ex, "[IntersectionTool] Failed during destroy cleanup; restored vanilla mutation systems.");
+                SetToolEnabled(false);
+                Mod.LogException(ex, "[IntersectionTool] Failed during destroy state cleanup; restored vanilla mutation systems and forced tool disabled.");
             }
 
             base.OnDestroy();
@@ -197,33 +202,13 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 
             if (m_ClearSplitDefinitions)
             {
-                applyMode = ApplyMode.Clear;
-                result = DestroyToolDefinitions(result);
-                Mod.LogDiagnostic("[IntersectionTool] Split apply window closed; cleared split definition entities.");
-                m_ClearSplitDefinitions = false;
-
-                if (m_VerifyAppliedReplacements)
-                {
-                    VerifyAppliedReplacements();
-                }
-
-                if (TryQueueFailedSplitRetries(ref result))
-                {
-                    return result;
-                }
-
-                if (TryQueueAppliedNodeMergeSplits(ref result))
-                {
-                    return result;
-                }
-
-                QueuePendingSplitLaneConnectionFixes("all apply phases are complete");
-                ResetPreviewState();
-                return result;
+                return FinishApplyWindow(result);
             }
-            else
+
+            applyMode = ApplyMode.None;
+            if (ProcessPendingToolCommand(ref result))
             {
-                applyMode = ApplyMode.None;
+                return result;
             }
 
             applyAction.shouldBeEnabled = IsToolEnabled;
@@ -241,13 +226,51 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return result;
             }
 
+            if (m_ApplyReplacementNextFrame || m_ApplyRetryNextFrame)
+            {
+                return AdvancePendingApply(result);
+            }
+
+            return UpdateHoverPreview(result);
+        }
+
+        private JobHandle FinishApplyWindow(JobHandle result)
+        {
+            applyMode = ApplyMode.Clear;
+            result = DestroyToolDefinitions(result);
+            Mod.LogDiagnostic("[IntersectionTool] Split apply window closed; cleared split definition entities.");
+            m_ClearSplitDefinitions = false;
+
+            if (m_VerifyAppliedReplacements)
+            {
+                VerifyAppliedReplacements();
+            }
+
+            if (TryQueueFailedSplitRetries(ref result))
+            {
+                return result;
+            }
+
+            if (TryQueueAppliedNodeMergeSplits(ref result))
+            {
+                return result;
+            }
+
+            QueuePendingSplitLaneConnectionFixes("all apply phases are complete");
+            ResetPreviewState();
+            return result;
+        }
+
+        private JobHandle AdvancePendingApply(JobHandle result)
+        {
+            // A queued operation owns the frame even while waiting for its definitions.
+            if (UnityEngine.Time.frameCount <= m_PreviewCreatedFrame)
+            {
+                return result;
+            }
+
             if (m_ApplyReplacementNextFrame)
             {
-                if (UnityEngine.Time.frameCount <= m_PreviewCreatedFrame)
-                {
-                    return result;
-                }
-
                 CaptureAppliedReplacementCandidates();
                 applyMode = ApplyMode.Apply;
                 m_ClearSplitDefinitions = true;
@@ -256,66 +279,49 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return result;
             }
 
-            if (m_RebuildSplitPreviewForApply)
+            return ApplyRetryPreview(result);
+        }
+
+        private JobHandle ApplyRetryPreview(JobHandle result)
+        {
+            bool hasBalancedRetrySplit = HasBalancedRetrySplitCandidate();
+            if (hasBalancedRetrySplit &&
+                !AreBalancedRetrySplitNodesReady(out string balancedRetryDetail))
             {
-                if (UnityEngine.Time.frameCount <= m_PreviewCreatedFrame)
+                int waitedFrames = Math.Max(0, UnityEngine.Time.frameCount - m_PreviewCreatedFrame);
+                if (waitedFrames <= MaxReplacementPreviewWaitFrames)
                 {
+                    Mod.LogDiagnostic($"[IntersectionTool] Waiting for balanced road-node retry split preview before apply waitedFrames={waitedFrames}/{MaxReplacementPreviewWaitFrames} detail={balancedRetryDetail}.");
                     return result;
                 }
 
-                result = RebuildSplitDefinitionsForApply(result);
-                m_RebuildSplitPreviewForApply = false;
-                m_ApplyPreviewNextFrame = true;
-                m_PreviewReady = true;
-                m_PreviewDirty = false;
-                m_PreviewValidationPending = false;
-                m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
+                result = ClearPreviewDefinitions(result, $"balanced road-node retry split preview did not materialize before apply; waitedFrames={waitedFrames} detail={balancedRetryDetail}");
                 return result;
             }
-
-            if (m_ApplyRetryNextFrame)
+            if (hasBalancedRetrySplit)
             {
-                if (UnityEngine.Time.frameCount <= m_PreviewCreatedFrame)
+                int waitedFrames = Math.Max(0, UnityEngine.Time.frameCount - m_PreviewCreatedFrame);
+                if (waitedFrames < BalancedRetryMinimumApplyDelayFrames)
                 {
+                    Mod.LogDiagnostic($"[IntersectionTool] Balanced road-node retry split preview is ready but waiting one more frame before apply waitedFrames={waitedFrames}/{BalancedRetryMinimumApplyDelayFrames}.");
                     return result;
                 }
 
-                bool hasBalancedRetrySplit = HasBalancedRetrySplitCandidate();
-                if (hasBalancedRetrySplit &&
-                    !AreBalancedRetrySplitNodesReady(out string balancedRetryDetail))
-                {
-                    int waitedFrames = Math.Max(0, UnityEngine.Time.frameCount - m_PreviewCreatedFrame);
-                    if (waitedFrames <= MaxReplacementPreviewWaitFrames)
-                    {
-                        Mod.LogDiagnostic($"[IntersectionTool] Waiting for balanced road-node retry split preview before apply waitedFrames={waitedFrames}/{MaxReplacementPreviewWaitFrames} detail={balancedRetryDetail}.");
-                        return result;
-                    }
-
-                    result = ClearPreviewDefinitions(result, $"balanced road-node retry split preview did not materialize before apply; waitedFrames={waitedFrames} detail={balancedRetryDetail}");
-                    return result;
-                }
-                if (hasBalancedRetrySplit)
-                {
-                    int waitedFrames = Math.Max(0, UnityEngine.Time.frameCount - m_PreviewCreatedFrame);
-                    if (waitedFrames < BalancedRetryMinimumApplyDelayFrames)
-                    {
-                        Mod.LogDiagnostic($"[IntersectionTool] Balanced road-node retry split preview is ready but waiting one more frame before apply waitedFrames={waitedFrames}/{BalancedRetryMinimumApplyDelayFrames}.");
-                        return result;
-                    }
-
-                    AreBalancedRetrySplitNodesReady(out string balancedRetryReadyDetail);
-                    Mod.LogDiagnostic($"[IntersectionTool] Balanced road-node retry split preview is ready for apply detail={balancedRetryReadyDetail}.");
-                }
-
-                CaptureAppliedCandidates();
-                CaptureAppliedReplacementCandidates();
-                applyMode = ApplyMode.Apply;
-                m_ClearSplitDefinitions = true;
-                m_ApplyRetryNextFrame = false;
-                Mod.LogDiagnostic($"[IntersectionTool] Applying retry split preview node={FormatEntity(m_PreviewIntersection)} edges={m_PreviewEdgeCount} lastEdge={FormatEntity(m_PreviewEdge)} replacementDefinitions={m_AppliedReplacementCandidates.Count}.");
-                return result;
+                AreBalancedRetrySplitNodesReady(out string balancedRetryReadyDetail);
+                Mod.LogDiagnostic($"[IntersectionTool] Balanced road-node retry split preview is ready for apply detail={balancedRetryReadyDetail}.");
             }
 
+            CaptureAppliedCandidates();
+            CaptureAppliedReplacementCandidates();
+            applyMode = ApplyMode.Apply;
+            m_ClearSplitDefinitions = true;
+            m_ApplyRetryNextFrame = false;
+            Mod.LogDiagnostic($"[IntersectionTool] Applying retry split preview node={FormatEntity(m_PreviewIntersection)} edges={m_PreviewEdgeCount} lastEdge={FormatEntity(m_PreviewEdge)} replacementDefinitions={m_AppliedReplacementCandidates.Count}.");
+            return result;
+        }
+
+        private JobHandle UpdateHoverPreview(JobHandle result)
+        {
             if ((m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0)
             {
                 bool hadPreview = HasPreviewState();
@@ -337,11 +343,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             }
 
             bool applyPressed = m_HoveredIntersection != Entity.Null && applyAction.WasPressedThisFrame();
-            if (applyPressed)
-            {
-                LogIntersection(m_HoveredIntersection, "clicked");
-            }
-
             if (m_HoveredIntersection == Entity.Null)
             {
                 if (HasPreviewState())
@@ -352,60 +353,75 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return result;
             }
 
-            if (m_PreviewValidationPending)
+            // Rebuild only while the initiating hover and click are still current.
+            if (m_RebuildSplitPreviewForApply)
             {
-                if (m_PreviewIntersection != m_HoveredIntersection)
+                if (UnityEngine.Time.frameCount <= m_PreviewCreatedFrame)
                 {
-                    result = QueueSplitPreview(m_HoveredIntersection, result);
-                }
-                else
-                {
-                    result = ValidateSplitPreview(result);
+                    return result;
                 }
 
-                if (applyPressed)
+                // The vanilla definition query excludes Updated. Clear any preview markers
+                // that survived the clear frame before scheduling real construction jobs.
+                if (!m_ReplacementPreviewDefinitionQuery.IsEmptyIgnoreFilter)
                 {
-                    m_ApplyPreviewNextFrame = true;
-                    Mod.LogDiagnostic(m_PreviewReady
-                        ? "[IntersectionTool] Click arrived as split preview finished validation; applying on the next tool frame."
-                        : "[IntersectionTool] Click arrived while split preview was validating; applying after preview retry finishes.");
+                    applyMode = ApplyMode.Clear;
+                    m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
+                    Mod.LogDiagnostic($"[IntersectionTool] Removing remaining preview definitions before clean apply node={FormatEntity(m_PreviewIntersection)} count={m_ReplacementPreviewDefinitionQuery.CalculateEntityCount()}.");
+                    return TrackToolUpdateJobHandle(DestroyDefinitions(m_ReplacementPreviewDefinitionQuery, m_ToolOutputBarrier, result));
                 }
 
+                result = RebuildSplitDefinitionsForApply(result);
+                m_RebuildSplitPreviewForApply = false;
+                m_PreviewState.FinishValidation(m_PreviewEdgeCount > 0);
+                m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
                 return result;
             }
 
-            if (m_PreviewDirty || !m_PreviewReady || m_PreviewIntersection != m_HoveredIntersection)
+            if (applyPressed)
+            {
+                LogIntersection(m_HoveredIntersection, "clicked");
+                Mod.LogDiagnostic($"[IntersectionTool] Click requested node={FormatEntity(m_HoveredIntersection)} candidatesReady={m_PreviewState.CandidatesReady} skipVisualWait={m_PreviewState.VisualPending}.");
+                m_PreviewState.RequestApply();
+            }
+
+            if (m_PreviewIntersection != m_HoveredIntersection)
             {
                 result = QueueSplitPreview(m_HoveredIntersection, result);
-                if (applyPressed)
-                {
-                    m_ApplyPreviewNextFrame = true;
-                    Mod.LogDiagnostic("[IntersectionTool] Click arrived before split preview was ready; applying on the next tool frame.");
-                }
-
-                return result;
+            }
+            else if (!m_PreviewState.CandidatesReady)
+            {
+                result = ValidateSplitPreview(result);
             }
 
-            if ((applyPressed || m_ApplyPreviewNextFrame) && m_PreviewEdgeCount > 0)
+            if (m_PreviewState.ShouldApply)
             {
+                return ApplyReadyPreview(result);
+            }
+
+            return m_PreviewState.VisualPending ? AdvanceVisualPreview(result) : result;
+        }
+
+        private JobHandle ApplyReadyPreview(JobHandle result)
+        {
+            if (m_PreviewEdgeCount > 0)
+            {
+                // A scheduled preview may still be waiting for its command buffer to play back.
                 int replacementPreviewDefinitionCount = m_ReplacementPreviewDefinitionQuery.CalculateEntityCount();
-                bool hasReplacementPreviewDefinitions =
-                    m_HasReplacementPreviewDefinitions &&
-                    replacementPreviewDefinitionCount > 0;
+                bool hasReplacementPreviewDefinitions = m_HasReplacementPreviewDefinitions || replacementPreviewDefinitionCount > 0;
                 bool needsNodeMergeApplyDefinitions =
                     m_PreviewNodeMergeCandidates.Count > 0 &&
                     !m_NodeMergeDefinitionsReadyForApply;
                 if (hasReplacementPreviewDefinitions || needsNodeMergeApplyDefinitions)
                 {
-                    applyMode = ApplyMode.Clear;
-                    result = DestroyToolDefinitions(result);
-                    m_HasReplacementPreviewDefinitions = false;
-                    m_HasShortEdgeReplacementPreviewDefinitions = false;
-                    m_NormalReplacementPreviewDefinitionsQueued = false;
-                    m_ShortEdgeReplacementPreviewAttempted = false;
-                    m_ShortEdgeReplacementPreviewQueuedCount = 0;
+                    if (applyMode != ApplyMode.Clear)
+                    {
+                        applyMode = ApplyMode.Clear;
+                        result = DestroyToolDefinitions(result);
+                    }
+
+                    ResetVisualBatch();
                     m_RebuildSplitPreviewForApply = true;
-                    m_ApplyPreviewNextFrame = true;
                     m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
                     Mod.LogDiagnostic($"[IntersectionTool] Preparing clean apply definitions node={FormatEntity(m_PreviewIntersection)} edges={m_PreviewEdgeCount} replacementPreviewDefinitions={hasReplacementPreviewDefinitions} replacementPreviewDefinitionEntities={replacementPreviewDefinitionCount} roadNodeMergeCandidates={m_PreviewNodeMergeCandidates.Count}; fresh split/merge definitions will be rebuilt before apply after preview definitions are cleared.");
                     return result;
@@ -413,7 +429,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 
                 if (UnityEngine.Time.frameCount <= m_PreviewCreatedFrame)
                 {
-                    m_ApplyPreviewNextFrame = true;
                     return result;
                 }
 
@@ -422,13 +437,13 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 CaptureAppliedNodeMergeCandidates();
                 applyMode = ApplyMode.Apply;
                 m_ClearSplitDefinitions = true;
-                m_ApplyPreviewNextFrame = false;
-                Mod.LogDiagnostic($"[IntersectionTool] Applying prepared split preview node={FormatEntity(m_PreviewIntersection)} edges={m_PreviewEdgeCount} lastEdge={FormatEntity(m_PreviewEdge)} replacementDefinitions={m_AppliedReplacementCandidates.Count}.");
+                m_PreviewState.Reset();
+                Mod.LogDiagnostic($"[IntersectionTool] Applying prepared split definitions node={FormatEntity(m_PreviewIntersection)} edges={m_PreviewEdgeCount} lastEdge={FormatEntity(m_PreviewEdge)} replacementDefinitions={m_AppliedReplacementCandidates.Count}.");
             }
-            else if (applyPressed)
+            else
             {
-                m_ApplyPreviewNextFrame = false;
-                Mod.LogDiagnostic($"[IntersectionTool] Click ignored at node={FormatEntity(m_HoveredIntersection)}: no eligible split preview is ready.");
+                m_PreviewState.FinishValidation(false);
+                Mod.LogDiagnostic($"[IntersectionTool] Click ignored at node={FormatEntity(m_HoveredIntersection)}: no eligible approaches.");
             }
 
             return result;
@@ -443,44 +458,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
         private JobHandle DestroyToolDefinitions(JobHandle inputDeps)
         {
             return TrackToolUpdateJobHandle(DestroyDefinitions(m_DefinitionQuery, m_ToolOutputBarrier, inputDeps));
-        }
-
-        private JobHandle ClearDefinitionsAndResetForToolExit(
-            JobHandle inputDeps,
-            string reason,
-            bool switchToDefaultTool,
-            out string detail)
-        {
-            Entity previousHover = m_HoveredIntersection;
-            Entity previousPreview = m_PreviewIntersection;
-            Entity previousPreviewEdge = m_PreviewEdge;
-            int previousPreviewEdges = m_PreviewEdgeCount;
-            bool hadPreviewState = HasPreviewState();
-            bool wasEnabled = IsToolEnabled;
-            int definitionCountBefore = CalculateEntityCountSafe(m_DefinitionQuery);
-            int replacementDefinitionCountBefore = CalculateEntityCountSafe(m_ReplacementPreviewDefinitionQuery);
-
-            applyMode = ApplyMode.Clear;
-            JobHandle result = DestroyToolDefinitions(inputDeps);
-
-            UpdateHoveredIntersection(Entity.Null);
-            m_OverlaySystem?.Clear();
-            ResetPreviewState();
-
-            bool toolStateChanged = SetToolEnabled(false);
-            bool switchedToDefaultTool = false;
-            if (switchToDefaultTool &&
-                m_ToolSystem != null &&
-                m_ToolSystem.activeTool == this)
-            {
-                m_ToolSystem.activeTool = m_DefaultToolSystem;
-                switchedToDefaultTool = true;
-            }
-
-            SetVanillaMutationSystemsEnabled(true);
-
-            detail = $"reason={reason} wasEnabled={wasEnabled} toolStateChanged={toolStateChanged} switchedToDefaultTool={switchedToDefaultTool} hadPreviewState={hadPreviewState} definitionCountBefore={definitionCountBefore} replacementPreviewDefinitionCountBefore={replacementDefinitionCountBefore} previousHover={FormatEntity(previousHover)} previousPreview={FormatEntity(previousPreview)} previousPreviewEdge={FormatEntity(previousPreviewEdge)} previousPreviewEdges={previousPreviewEdges}";
-            return result;
         }
 
         private static int CalculateEntityCountSafe(EntityQuery query)
@@ -499,17 +476,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
         {
             int definitionCount = CalculateEntityCountSafe(m_DefinitionQuery);
             int replacementDefinitionCount = CalculateEntityCountSafe(m_ReplacementPreviewDefinitionQuery);
-            return $"state activeTool={m_ToolSystem?.activeTool?.toolID ?? "<null>"} isToolEnabled={IsToolEnabled} underground={Underground} requireUnderground={requireUnderground} applyMode={applyMode} hovered={FormatEntity(m_HoveredIntersection)} previewNode={FormatEntity(m_PreviewIntersection)} previewEdge={FormatEntity(m_PreviewEdge)} previewEdges={m_PreviewEdgeCount} previewReady={m_PreviewReady} previewDirty={m_PreviewDirty} validationPending={m_PreviewValidationPending} clearDefinitions={m_ClearSplitDefinitions} applyPreviewNext={m_ApplyPreviewNextFrame} applyRetryNext={m_ApplyRetryNextFrame} applyReplacementNext={m_ApplyReplacementNextFrame} rebuildForApply={m_RebuildSplitPreviewForApply} previewCandidates={m_PreviewCandidates.Count} queuedReplacements={m_QueuedReplacementCandidates.Count} pendingLaneRepairs={m_PendingLaneRepairCandidates.Count} nodeMergeCandidates={m_PreviewNodeMergeCandidates.Count} definitions={definitionCount} replacementPreviewDefinitions={replacementDefinitionCount} frame={UnityEngine.Time.frameCount}";
-        }
-
-        public override bool TrySetPrefab(PrefabBase prefab)
-        {
-            return false;
-        }
-
-        public override PrefabBase GetPrefab()
-        {
-            return null;
+            return $"state activeTool={m_ToolSystem?.activeTool?.toolID ?? "<null>"} isToolEnabled={IsToolEnabled} underground={Underground} requireUnderground={requireUnderground} applyMode={applyMode} hovered={FormatEntity(m_HoveredIntersection)} previewNode={FormatEntity(m_PreviewIntersection)} previewEdge={FormatEntity(m_PreviewEdge)} previewEdges={m_PreviewEdgeCount} candidatesReady={m_PreviewState.CandidatesReady} visualPending={m_PreviewState.VisualPending} clearDefinitions={m_ClearSplitDefinitions} clickPending={m_PreviewState.ClickPending} applyRetryNext={m_ApplyRetryNextFrame} applyReplacementNext={m_ApplyReplacementNextFrame} rebuildForApply={m_RebuildSplitPreviewForApply} previewCandidates={m_PreviewCandidates.Count} normalReplacementPreviewPlanBuffer={m_NormalReplacementPreviewPlanBuffer.Count} normalReplacementPreviewQueued={m_NormalReplacementPreviewQueuedCount}/{m_PreviewCandidates.Count} normalReplacementPreviewStartedFrame={m_NormalReplacementPreviewStartedFrame} normalReplacementPreviewCompletedFrame={m_NormalReplacementPreviewCompletedFrame} queuedReplacements={m_QueuedReplacementCandidates.Count} pendingLaneRepairs={m_PendingLaneRepairCandidates.Count} nodeMergeCandidates={m_PreviewNodeMergeCandidates.Count} definitions={definitionCount} replacementPreviewDefinitions={replacementDefinitionCount} frame={UnityEngine.Time.frameCount}";
         }
 
         public override void SetUnderground(bool isUnderground)
@@ -537,34 +504,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
         {
             SetUnderground(!Underground);
         }
-
-        public void EnableTool()
-        {
-            m_ToolSystem.activeTool = this;
-            if (SetToolEnabled(true))
-            {
-                SetVanillaMutationSystemsEnabled(false);
-                Mod.LogEssential("[IntersectionTool] Enabled. Hover an intersection to log connected road prefab information.");
-            }
-        }
-
-        public void DisableTool()
-        {
-            DisableTool(m_LastToolUpdateJobHandle, "tool disabled");
-        }
-
-        private JobHandle DisableTool(JobHandle inputDeps, string reason)
-        {
-            bool wasEnabled = IsToolEnabled;
-            JobHandle result = ClearDefinitionsAndResetForToolExit(inputDeps, reason, true, out string cleanupDetail);
-            if (wasEnabled)
-            {
-                Mod.LogEssential($"[IntersectionTool] Disabled. {cleanupDetail}");
-            }
-
-            return result;
-        }
-
 
         private string GetPrefabName(Entity entity)
         {
@@ -599,20 +538,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
         private static string FormatEntity(Entity entity)
         {
             return DiagnosticFormat.Entity(entity);
-        }
-
-        private void ToolChanged(ToolBaseSystem system)
-        {
-            if (system != this && IsToolEnabled)
-            {
-                JobHandle result = ClearDefinitionsAndResetForToolExit(
-                    m_LastToolUpdateJobHandle,
-                    $"active tool changed to {system?.toolID ?? "<null>"}",
-                    false,
-                    out string cleanupDetail);
-                TrackToolUpdateJobHandle(result);
-                Mod.LogEssential($"[IntersectionTool] Disabled because active tool changed to {system?.toolID ?? "<null>"}; restored vanilla mutation systems. {cleanupDetail}");
-            }
         }
 
         private void DisableActionTooltips()

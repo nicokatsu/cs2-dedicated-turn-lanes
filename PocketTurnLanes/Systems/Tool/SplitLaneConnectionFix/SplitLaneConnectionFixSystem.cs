@@ -15,10 +15,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
         private const int MaxTrafficRuntimeWaitFrames = 120;
         private const int MinimumTrafficWriteDelayFrames = 1;
         private const int RequiredStableVerificationFrames = 3;
-        private const string CleanupOnlyPersistentTrafficWriteDisabledReason = "disabledAfterTrafficUiCrashOnTramUpgrade";
         private const string RuntimeStaleUturnDirectDeletionDisabledReason = "disabledAfterSecondApplyNativeCrash";
-        private static readonly bool s_EnableCleanupOnlyPersistentTrafficWrite = true;
-        private static readonly bool s_EnableRuntimeStaleUturnDirectDeletion = false;
 
         private readonly List<Request> m_Requests = new List<Request>();
         private readonly List<LaneEndpoint> m_SourceLanes = new List<LaneEndpoint>(8);
@@ -170,7 +167,10 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     request.TrafficWritten = true;
                     request.TrafficWriteFrame = UnityEngine.Time.frameCount;
                     request.StableVerificationFrames = 0;
-                    Mod.LogDiagnostic($"[SplitLaneConnectionFix] Wrote unified Traffic lane mapping; logical stages complete in one Traffic modification pass splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(request.OuterEdge)} pocketEdge={FormatEntity(request.PocketEdge)} forwardRoadState={request.ForwardRoadState} forwardSkipReason={request.ForwardRoadSkipReason} reverseRoadState={request.ReverseRoadState} reverseSkipReason={request.ReverseRoadSkipReason} mappings={FormatMappings(request.Mappings)} reverseMappings={FormatMappings(request.ReverseMappings)} preservationMappings=forward[{FormatMappings(request.PreservationForwardMappings)}] reverse[{FormatMappings(request.PreservationReverseMappings)}] preservationSkippedReason={request.PreservationSkippedReason} sourceOrder={FormatLaneOrder(request.SourceLanes)} targetOrder={FormatLaneOrder(request.TargetLanes)} reverseSourceOrder={FormatLaneOrder(request.ReverseSourceLanes)} reverseTargetOrder={FormatLaneOrder(request.ReverseTargetLanes)} preservationForwardSource=({FormatLaneOrder(request.PreservationForwardSourceLanes)}) preservationForwardTarget=({FormatLaneOrder(request.PreservationForwardTargetLanes)}) preservationReverseSource=({FormatLaneOrder(request.PreservationReverseSourceLanes)}) preservationReverseTarget=({FormatLaneOrder(request.PreservationReverseTargetLanes)}) extraLane={request.ExtraTargetLaneIndex} turn={request.Turn} branchSource={request.BranchSourceLaneIndex} laneRefreshOwners={m_LaneRefreshOwnerQuery.CalculateEntityCount()} leftHandTraffic={m_CityConfigurationSystem.leftHandTraffic}.");
+                    Mod.LogDiagnostic(FormatUnifiedTrafficLaneMappingWritten(
+                        request,
+                        m_LaneRefreshOwnerQuery.CalculateEntityCount(),
+                        m_CityConfigurationSystem.leftHandTraffic));
                     m_Requests[i] = request;
                 }
                 catch (Exception ex)
@@ -277,7 +277,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     request.VerificationAttempts++;
                     request.TrafficWriteFrame = UnityEngine.Time.frameCount;
                     request.StableVerificationFrames = 0;
-                    Mod.LogDiagnostic($"[SplitLaneConnectionFix] Post-lane direct connector rebuild pending verification splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(request.OuterEdge)} pocketEdge={FormatEntity(request.PocketEdge)} expected={FormatMappings(request.Mappings)} reverseExpected={FormatMappings(request.ReverseMappings)} kept={retryStats.Kept} cloned={retryStats.Cloned} deleted={retryStats.Deleted} deletedUturn={retryStats.DeletedUturn} updated={retryStats.Updated} attempt={request.VerificationAttempts}/{MaxVerificationRetries} laneRefreshOwners={m_LaneRefreshOwnerQuery.CalculateEntityCount()}.");
+                    Mod.LogDiagnostic($"[SplitLaneConnectionFix] Post-lane direct connector rebuild pending verification splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(request.OuterEdge)} pocketEdge={FormatEntity(request.PocketEdge)} expected={FormatMappings(request.Mappings)} reverseExpected={FormatMappings(request.ReverseMappings)} kept={retryStats.Kept} cloned={retryStats.Cloned} deleted={retryStats.Deleted} deletedUturn=0 updated={retryStats.Updated} attempt={request.VerificationAttempts}/{MaxVerificationRetries} laneRefreshOwners={m_LaneRefreshOwnerQuery.CalculateEntityCount()}.");
                     m_Requests[i] = request;
                 }
                 catch (Exception ex)

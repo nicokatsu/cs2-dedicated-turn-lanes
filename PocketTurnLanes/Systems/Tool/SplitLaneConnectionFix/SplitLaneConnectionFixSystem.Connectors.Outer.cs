@@ -47,6 +47,22 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             }
         }
 
+        private static void ExcludeRestrictedConnectors(Request request, List<ConnectorLane> connectors)
+        {
+            // A preserved bus connection must never count as a mismatch, clone template or deletion.
+            for (int i = connectors.Count - 1; i >= 0; i--)
+            {
+                ConnectorLane connector = connectors[i];
+                if ((TryFindMappingEndpoint(request, connector.SourceEdge, connector.SourceLaneIndex, true, out LaneEndpoint source) &&
+                     source.PersonalCarsRestricted) ||
+                    (TryFindMappingEndpoint(request, connector.TargetEdge, connector.TargetLaneIndex, false, out LaneEndpoint target) &&
+                     target.PersonalCarsRestricted))
+                {
+                    connectors.RemoveAt(i);
+                }
+            }
+        }
+
         private void CollectSplitPairPreservationConnectorLanes(
             Entity splitNode,
             Entity sourceEdge,

@@ -10,6 +10,7 @@ namespace PocketTurnLanes.Systems.UI
 
         private IntersectionToolSystem m_IntersectionToolSystem;
         private ValueBinding<bool> m_ToolEnabledBinding;
+        private ValueBinding<string> m_CustomRoadAssetMatchStateBinding;
 
         protected override void OnCreate()
         {
@@ -19,7 +20,14 @@ namespace PocketTurnLanes.Systems.UI
             m_IntersectionToolSystem.ToolEnabledChanged += OnToolEnabledChanged;
 
             AddBinding(m_ToolEnabledBinding = new ValueBinding<bool>(BindingGroup, "ToolEnabled", false));
+            AddBinding(m_CustomRoadAssetMatchStateBinding = new ValueBinding<string>(BindingGroup, "CustomRoadAssetMatchState", "{}"));
             AddBinding(new TriggerBinding(BindingGroup, "ToggleTool", ToggleTool));
+            AddBinding(new CallBinding<string, string>(BindingGroup, "SearchCustomRoadAssetSources", SearchCustomRoadAssetSources, new StringReader()));
+            AddBinding(new CallBinding<string, string, string>(BindingGroup, "SelectCustomRoadAssetSource", SelectCustomRoadAssetSource, new StringReader(), new StringReader()));
+            AddBinding(new CallBinding<string, string, string, string>(BindingGroup, "SearchCustomRoadAssetTargets", SearchCustomRoadAssetTargets, new StringReader(), new StringReader(), new StringReader()));
+            AddBinding(new CallBinding<string, string, string, string>(BindingGroup, "SetCustomRoadAssetMatch", SetCustomRoadAssetMatch, new StringReader(), new StringReader(), new StringReader()));
+            AddBinding(new CallBinding<string, string, string>(BindingGroup, "DeleteCustomRoadAssetMatch", DeleteCustomRoadAssetMatch, new StringReader(), new StringReader()));
+            RefreshCustomRoadAssetMatchStateBinding();
         }
 
         protected override void OnDestroy()
@@ -39,15 +47,33 @@ namespace PocketTurnLanes.Systems.UI
 
         private void ToggleTool()
         {
-            if (m_IntersectionToolSystem.IsToolEnabled)
-            {
-                m_IntersectionToolSystem.DisableTool();
-            }
-            else
-            {
-                m_IntersectionToolSystem.EnableTool();
-            }
+            m_IntersectionToolSystem.RequestToggleTool();
         }
+
+        private CustomRoadAssetMatchQueries Matches => m_IntersectionToolSystem.CustomRoadAssetMatches;
+
+        private string SearchCustomRoadAssetSources(string query) =>
+            RefreshAfterQuery(Matches.SearchCustomRoadAssetSourcesJson(query));
+
+        private string SelectCustomRoadAssetSource(string sourcePrefabName, string sourceFeatureMask) =>
+            RefreshAfterQuery(Matches.SelectCustomRoadAssetSourceJson(sourcePrefabName, sourceFeatureMask));
+
+        private string SearchCustomRoadAssetTargets(string sourcePrefabName, string query, string sourceFeatureMask) =>
+            RefreshAfterQuery(Matches.SearchCustomRoadAssetTargetsJson(sourcePrefabName, query, sourceFeatureMask));
+
+        // Queries may clean invalid rules. Mutations already return the complete updated state.
+        private string RefreshAfterQuery(string result)
+        {
+            RefreshCustomRoadAssetMatchStateBinding();
+            return result;
+        }
+
+        private string SetCustomRoadAssetMatch(string sourcePrefabName, string targetPrefabName, string sourceFeatureMask) =>
+            UpdateCustomRoadAssetMatchStateBinding(
+                Matches.SetCustomRoadAssetMatchJson(sourcePrefabName, sourceFeatureMask, targetPrefabName));
+
+        private string DeleteCustomRoadAssetMatch(string sourcePrefabName, string sourceFeatureMask) =>
+            UpdateCustomRoadAssetMatchStateBinding(Matches.DeleteCustomRoadAssetMatchJson(sourcePrefabName, sourceFeatureMask));
 
         private void SyncToolEnabledBinding()
         {
@@ -73,6 +99,31 @@ namespace PocketTurnLanes.Systems.UI
         private void OnToolEnabledChanged(bool enabled)
         {
             UpdateToolEnabledBinding(enabled);
+            if (enabled)
+            {
+                RefreshCustomRoadAssetMatchStateBinding();
+            }
+        }
+
+        private void RefreshCustomRoadAssetMatchStateBinding()
+        {
+            if (m_IntersectionToolSystem == null)
+            {
+                return;
+            }
+
+            UpdateCustomRoadAssetMatchStateBinding(Matches.GetCustomRoadAssetMatchStateJson());
+        }
+
+        private string UpdateCustomRoadAssetMatchStateBinding(string stateJson)
+        {
+            if (m_CustomRoadAssetMatchStateBinding != null &&
+                m_CustomRoadAssetMatchStateBinding.value != stateJson)
+            {
+                m_CustomRoadAssetMatchStateBinding.Update(stateJson);
+            }
+
+            return stateJson;
         }
     }
 }

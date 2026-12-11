@@ -15,8 +15,19 @@ namespace PocketTurnLanes
 {
     public class Mod : IMod
     {
+#if DEDICATED_TURN_LANES_DEV
+        public const string ModChannel = "Dev";
+        public const string ModId = "DedicatedTurnLanesDev";
+        public const string DisplayName = "Dedicated Turn Lanes Dev";
+#elif DEDICATED_TURN_LANES_ALPHA
+        public const string ModChannel = "Alpha";
+        public const string ModId = "DedicatedTurnLanesAlpha";
+        public const string DisplayName = "Dedicated Turn Lanes Alpha";
+#else
+        public const string ModChannel = "Stable";
         public const string ModId = "DedicatedTurnLanes";
         public const string DisplayName = "Dedicated Turn Lanes";
+#endif
         public const string BindingGroup = ModId;
 
         public static readonly ILog log = LogManager.GetLogger(ModId).SetShowsErrorsInUI(false);
@@ -25,10 +36,11 @@ namespace PocketTurnLanes
 
         public static bool TrafficModDetected { get; private set; }
         public static bool TrafficLaneConnectionFixEnabled { get; private set; }
+        internal static CustomRoadAssetMatchRuleStore CustomRoadAssetMatchRules { get; private set; }
 
         public void OnLoad(UpdateSystem updateSystem)
         {
-            LogEssential($"{DisplayName} {nameof(OnLoad)} bindingGroup={BindingGroup}");
+            LogEssential($"{DisplayName} {nameof(OnLoad)} version={typeof(Mod).Assembly.GetName().Version} channel={ModChannel} modId={ModId} bindingGroup={BindingGroup} laneAccess=CarLaneData.m_RestrictedCarTypes/PersonalCar");
 
             InitializeSettings();
             LogCurrentModAsset();
@@ -42,6 +54,7 @@ namespace PocketTurnLanes
             m_SettingsManager = new ModSettingsManager(this);
             ModLogger.SetDiagnosticLoggingProvider(() => m_SettingsManager?.DiagnosticLoggingEnabled ?? false);
             m_SettingsManager.Load();
+            CustomRoadAssetMatchRules = m_SettingsManager.CustomRoadAssetMatches;
         }
 
         private void LogCurrentModAsset()
@@ -69,7 +82,10 @@ namespace PocketTurnLanes
         {
             updateSystem.World.GetOrCreateSystemManaged<Game.Tools.NetToolSystem>();
             updateSystem.World.GetOrCreateSystemManaged<IntersectionOverlaySystem>();
+            updateSystem.World.GetOrCreateSystemManaged<DedicatedTurnLanesToolEntryPrefabSystem>();
             updateSystem.World.GetOrCreateSystemManaged<IntersectionToolSystem>();
+            updateSystem.World.GetOrCreateSystemManaged<IntersectionToolDeferredCleanupSystem>();
+            updateSystem.World.GetOrCreateSystemManaged<ShortEdgePreviewGeometrySystem>();
             updateSystem.World.GetOrCreateSystemManaged<PocketTurnLaneUISystem>();
 
             if (TrafficLaneConnectionFixEnabled)
@@ -81,7 +97,11 @@ namespace PocketTurnLanes
 
         private static void RegisterSystemUpdates(UpdateSystem updateSystem)
         {
+            updateSystem.UpdateAt<DedicatedTurnLanesToolEntryPrefabSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<IntersectionToolSystem>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<IntersectionToolDeferredCleanupSystem>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateBefore<ShortEdgePreviewGeometrySystem, Game.Tools.GenerateEdgesSystem>(SystemUpdatePhase.Modification2);
+            LogEssential("[IntersectionTool] Short-edge preview correction registered before GenerateEdgesSystem in Modification2. Visual waits are skipped on click.");
             SplitLaneConnectionRepairSystemRegistration.Register(updateSystem, TrafficLaneConnectionFixEnabled, TrafficModDetected);
             updateSystem.UpdateAt<PocketTurnLaneUISystem>(SystemUpdatePhase.UIUpdate);
         }
@@ -92,6 +112,7 @@ namespace PocketTurnLanes
 
             m_SettingsManager?.Dispose();
             m_SettingsManager = null;
+            CustomRoadAssetMatchRules = null;
             ModLogger.SetDiagnosticLoggingProvider(null);
         }
 
@@ -108,11 +129,6 @@ namespace PocketTurnLanes
         internal static void LogDiagnostic(string message)
         {
             ModLogger.LogDiagnostic(message);
-        }
-
-        internal static void LogDiagnostic(Exception exception, string message)
-        {
-            ModLogger.LogDiagnostic(exception, message);
         }
 
         internal static void LogException(Exception exception, string message)

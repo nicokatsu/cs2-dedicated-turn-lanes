@@ -17,32 +17,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 {
     public partial class IntersectionToolSystem
     {
-        private void SetVanillaMutationSystemsEnabled(bool enabled)
-        {
-            if (m_ValidationSystem != null)
-            {
-                m_ValidationSystem.Enabled = enabled;
-            }
-
-            if (m_NodeReductionSystem != null)
-            {
-                m_NodeReductionSystem.Enabled = enabled;
-            }
-        }
-
-        private void EnsureVanillaMutationSystemsDisabled()
-        {
-            bool validationWasEnabled = m_ValidationSystem != null && m_ValidationSystem.Enabled;
-            bool nodeReductionWasEnabled = m_NodeReductionSystem != null && m_NodeReductionSystem.Enabled;
-            if (!validationWasEnabled && !nodeReductionWasEnabled)
-            {
-                return;
-            }
-
-            SetVanillaMutationSystemsEnabled(false);
-            Mod.LogEssential($"[IntersectionTool] Vanilla mutation systems were enabled while the tool was active; disabled again to keep split/replacement previews isolated validationWasEnabled={validationWasEnabled} nodeReductionWasEnabled={nodeReductionWasEnabled}.");
-        }
-
         private void CaptureAppliedCandidates()
         {
             m_AppliedCandidates.Clear();
@@ -142,35 +116,33 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     continue;
                 }
 
-                if (!TryCreateSplitRetryRequest(candidate.Attempt, candidate.TargetPocketLength, out SplitRetryRequest retryRequest))
-                {
-                    exhaustedCount++;
-                    Mod.LogDiagnostic($"[IntersectionTool] Split still failed edge={FormatEntity(candidate.Edge)} prefab={GetPrefabName(candidate.Edge)} after {candidate.Attempt} retry attempt(s); leaving it unchanged.");
-                    continue;
-                }
-
-                if (!TryBuildSplitDefinitionPlan(
-                        candidate.Node,
-                        candidate.Edge,
+                if (!TryPrepareSplitRetry(
+                        candidate,
+                        out SplitRetryRequest retryRequest,
                         out SplitDefinitionPlan splitPlan,
-                        retryRequest.RequestedPocketLength))
+                        out SplitCandidate retryCandidate,
+                        out SplitRetryPreparationFailure retryFailure))
                 {
                     exhaustedCount++;
-                    Mod.LogDiagnostic($"[IntersectionTool] Retry split cannot be prepared edge={FormatEntity(candidate.Edge)} prefab={GetPrefabName(candidate.Edge)} {retryRequest.Detail} requestedPocket={splitPlan.TargetPocketLength:0.##}m requestedBeforeCap={retryRequest.RequestedPocketLength:0.##}m.");
-                    continue;
-                }
+                    switch (retryFailure)
+                    {
+                        case SplitRetryPreparationFailure.AttemptsExhausted:
+                            Mod.LogDiagnostic($"[IntersectionTool] Split still failed edge={FormatEntity(candidate.Edge)} prefab={GetPrefabName(candidate.Edge)} after {candidate.Attempt} retry attempt(s); leaving it unchanged.");
+                            break;
+                        case SplitRetryPreparationFailure.SplitPlanUnavailable:
+                            Mod.LogDiagnostic($"[IntersectionTool] Retry split cannot be prepared edge={FormatEntity(candidate.Edge)} prefab={GetPrefabName(candidate.Edge)} {retryRequest.Detail} requestedPocket={splitPlan.TargetPocketLength:0.##}m requestedBeforeCap={retryRequest.RequestedPocketLength:0.##}m.");
+                            break;
+                        default:
+                            Mod.LogDiagnostic($"[IntersectionTool] Retry split cannot move far enough edge={FormatEntity(candidate.Edge)} prefab={GetPrefabName(candidate.Edge)} {retryRequest.Detail} previous={candidate.SplitDistance:0.##}m next={splitPlan.SplitDistance:0.##}m.");
+                            break;
+                    }
 
-                if (retryRequest.RequiresMinimumProgress &&
-                    !HasMinimumRetryProgress(candidate.SplitDistance, splitPlan.SplitDistance))
-                {
-                    exhaustedCount++;
-                    Mod.LogDiagnostic($"[IntersectionTool] Retry split cannot move far enough edge={FormatEntity(candidate.Edge)} prefab={GetPrefabName(candidate.Edge)} {retryRequest.Detail} previous={candidate.SplitDistance:0.##}m next={splitPlan.SplitDistance:0.##}m.");
                     continue;
                 }
 
                 JobHandle createDefinitionJobHandle = ScheduleSplitDefinition(splitPlan.Request, result);
 
-                m_PreviewCandidates.Add(UpdateSplitCandidate(candidate, splitPlan, retryRequest.NextAttempt));
+                m_PreviewCandidates.Add(retryCandidate);
 
                 retryCount++;
                 retryNode = candidate.Node;
@@ -187,9 +159,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     m_PreviewIntersection = m_QueuedReplacementCandidates[0].Node;
                     m_PreviewEdge = Entity.Null;
                     m_PreviewEdgeCount = 0;
-                    m_PreviewReady = true;
-                    m_PreviewDirty = false;
-                    m_ApplyPreviewNextFrame = false;
+                    m_PreviewState.Reset();
                     m_ApplyReplacementNextFrame = true;
                     m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
                     Mod.LogDiagnostic($"[IntersectionTool] Split verification complete: succeeded={succeededCount}, retryQueued=0, exhausted={exhaustedCount}, replacementQueued={replacementCount}. Replacement definitions will be applied on the next tool frame.");
@@ -203,9 +173,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             m_PreviewIntersection = retryNode;
             m_PreviewEdge = lastRetryEdge;
             m_PreviewEdgeCount = retryCount;
-            m_PreviewReady = true;
-            m_PreviewDirty = false;
-            m_ApplyPreviewNextFrame = false;
+            m_PreviewState.Reset();
             m_ApplyRetryNextFrame = true;
             m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
             Mod.LogDiagnostic($"[IntersectionTool] Split verification queued {retryCount} retry split definition(s); succeeded={succeededCount}, exhausted={exhaustedCount}, replacementQueued={replacementCount}. They will be applied on the next tool frame.");
@@ -307,9 +275,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             m_PreviewIntersection = previewNode;
             m_PreviewEdge = lastQueuedEdge;
             m_PreviewEdgeCount = queuedSplitCount;
-            m_PreviewReady = true;
-            m_PreviewDirty = false;
-            m_ApplyPreviewNextFrame = false;
+            m_PreviewState.Reset();
             m_ApplyRetryNextFrame = true;
             m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
             Mod.LogDiagnostic($"[IntersectionTool] Road-node merge verification queued {queuedSplitCount} split definition(s); verified={verifiedMergeCount}, missingMergedEdge={missingMergedEdgeCount}, noRoom={noRoomCount}, deletedNodes={deletedNodeCount}. They will be applied on the next tool frame.");
@@ -739,7 +705,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 }
 
                 prefabMatchCount++;
-                float candidateLength = curve.m_Length > 0.01f ? curve.m_Length : MathUtils.Length(curve.m_Bezier);
+                float candidateLength = GetCurveLength(curve);
                 float candidateLengthError = math.abs(candidateLength - candidate.MergedLength);
                 if (candidateLengthError > MergedEdgeLengthTolerance)
                 {

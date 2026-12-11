@@ -203,6 +203,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                         extraTargetLaneIndex = selectedTargets[extraTargetListIndex].LaneIndex;
 
                         CollectConnectorLanes(request.SplitNode, outerEdge, request.PocketEdge, m_ExistingConnectorLanes);
+                        ExcludeRestrictedConnectors(request, m_ExistingConnectorLanes);
                         if (m_ExistingConnectorLanes.Count == 0)
                         {
                             string reason = "roadMappingSkipped=forwardWaitingForGeneratedConnectorTemplate";
@@ -220,7 +221,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                                      branchSourceLaneIndex,
                                      m_ExistingConnectorLanes,
                                      preferExistingConnectors: !centerTurnEvidence,
-                                     FormatLaneOrder,
                                      out LaneMapping[] mappings,
                                      out forwardMappingSource,
                                      out string mappingReason))

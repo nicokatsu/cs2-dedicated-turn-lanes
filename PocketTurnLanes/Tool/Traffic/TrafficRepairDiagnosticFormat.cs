@@ -93,5 +93,77 @@ namespace PocketTurnLanes.Tool.Traffic
         {
             return string.Join(",", set.OrderBy(item => item.SourceLaneIndex).ThenBy(item => item.TargetLaneIndex).Select(item => $"{item.SourceLaneIndex}->{item.TargetLaneIndex}"));
         }
+
+        public static string FormatCenterSourceMovementSummaries(
+            IReadOnlyDictionary<int, CenterLaneMovementSummary> summaries)
+        {
+            if (summaries == null || summaries.Count == 0)
+            {
+                return "<none>";
+            }
+
+            List<CenterLaneMovementSummary> ordered = new List<CenterLaneMovementSummary>(summaries.Values);
+            ordered.Sort((a, b) => a.SourceEndpoint.Lateral.CompareTo(b.SourceEndpoint.Lateral));
+            List<string> values = new List<string>(ordered.Count);
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                CenterLaneMovementSummary summary = ordered[i];
+                values.Add($"{summary.SourceEndpoint.LaneIndex}@{summary.SourceEndpoint.Lateral:0.##}:small={summary.SmallTurn.Count},straight={summary.Straight.Count},big={summary.BigTurn.Count},uturn={summary.Uturn.Count},other={summary.Other.Count}");
+            }
+
+            return string.Join("|", values);
+        }
+
+        public static string FormatCenterSourceRun(IReadOnlyList<CenterLaneMovementSummary> sourceRun)
+        {
+            if (sourceRun == null || sourceRun.Count == 0)
+            {
+                return "<none>";
+            }
+
+            string[] lanes = new string[sourceRun.Count];
+            for (int i = 0; i < sourceRun.Count; i++)
+            {
+                CenterLaneMovementSummary summary = sourceRun[i];
+                lanes[i] = $"{summary.SourceEndpoint.LaneIndex}@{i}:small={summary.SmallTurn.Count},straight={summary.Straight.Count},big={summary.BigTurn.Count},other={summary.Other.Count}";
+            }
+
+            return string.Join("|", lanes);
+        }
+
+        public static string FormatCenterStraightRewrites(IReadOnlyList<CenterStraightRewrite> straightRewrites)
+        {
+            if (straightRewrites == null || straightRewrites.Count == 0)
+            {
+                return "<none>";
+            }
+
+            string[] rewrites = new string[straightRewrites.Count];
+            for (int i = 0; i < straightRewrites.Count; i++)
+            {
+                CenterStraightRewrite rewrite = straightRewrites[i];
+                rewrites[i] = $"{rewrite.SourceLane.SourceEndpoint.LaneIndex}->{DiagnosticFormat.Entity(rewrite.TargetEndpoint.Edge)}:{rewrite.TargetEndpoint.LaneIndex}/templateSource={rewrite.StraightTemplate.SourceEndpoint.LaneIndex}";
+            }
+
+            return string.Join(",", rewrites);
+        }
+
+        public static string FormatCenterTurnDiagnostics(
+            IReadOnlyList<LaneEndpoint> targets,
+            IReadOnlyList<int> leftCounts,
+            IReadOnlyList<int> rightCounts,
+            IReadOnlyList<int> straightCounts,
+            IReadOnlyList<CenterTurnCandidate> candidates)
+        {
+            string targetSummary = TrafficCenterTurnTargetSelector.FormatTargetTurnCounts(
+                targets,
+                leftCounts,
+                rightCounts,
+                straightCounts);
+            string candidateSummary = candidates == null || candidates.Count == 0
+                ? "none"
+                : string.Join(",", candidates.Select(candidate => $"{candidate.SourceLaneIndex}->{candidate.TargetLaneIndex}/{candidate.Turn}/{DiagnosticFormat.Entity(candidate.TargetEdge)}/{candidate.Flags}/{DiagnosticFormat.Entity(candidate.LaneEntity)}"));
+            return $"targets=[{targetSummary}] connectors=[{candidateSummary}]";
+        }
     }
 }

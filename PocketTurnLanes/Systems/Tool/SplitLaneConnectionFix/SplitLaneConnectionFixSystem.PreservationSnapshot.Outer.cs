@@ -129,7 +129,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 }
 
                 PathMethod method = TrafficPathMethods.RestrictPreservedTrafficPathMethodToEndpoints(
-                    TrafficPathMethods.GetLayerPreservationPathMethod(connector.PathMethods, preserveUturn: sameEdgeUturn),
+                    TrafficPathMethods.GetOuterPreservationPathMethod(connector.PathMethods, sourceEndpoint, targetEndpoint),
                     sourceEndpoint,
                     targetEndpoint);
                 if (method == 0)

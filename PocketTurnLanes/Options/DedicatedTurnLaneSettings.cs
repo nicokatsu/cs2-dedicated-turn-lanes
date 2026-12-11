@@ -13,7 +13,7 @@ namespace PocketTurnLanes.Options
     [SettingsUIShowGroupName(TrafficGroup, DiagnosticsGroup)]
     public class DedicatedTurnLaneSettings : ModSetting
     {
-        public const string SettingsAssetName = "Dedicated Turn Lanes Settings";
+        public const string SettingsAssetName = Mod.DisplayName + " Settings";
         public const string GeneralTab = "General";
         public const string TrafficGroup = "Traffic";
         public const string DiagnosticsGroup = "Diagnostics";
@@ -32,9 +32,13 @@ namespace PocketTurnLanes.Options
         [SettingsUISetter(typeof(DedicatedTurnLaneSettings), nameof(OnDiagnosticLoggingChanged))]
         public bool EnableDiagnosticLogging { get; set; }
 
+        [SettingsUIHidden]
+        public string CustomRoadAssetMatchesJson { get; set; }
+
         public override void SetDefaults()
         {
             EnableDiagnosticLogging = false;
+            CustomRoadAssetMatchesJson = "{}";
         }
 
         private void OnDiagnosticLoggingChanged(bool enabled)

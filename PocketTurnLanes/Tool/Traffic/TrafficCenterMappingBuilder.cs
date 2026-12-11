@@ -159,6 +159,11 @@ namespace PocketTurnLanes.Tool.Traffic
             LaneEndpoint source,
             LaneEndpoint target)
         {
+            if (source.PersonalCarsRestricted || target.PersonalCarsRestricted)
+            {
+                return 0;
+            }
+
             PathMethod method = TrafficPathMethods.RestrictTrafficPathMethodToEndpoints(
                 PathMethod.Road,
                 source,

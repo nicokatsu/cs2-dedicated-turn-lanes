@@ -83,6 +83,14 @@ namespace PocketTurnLanes.Tool.Traffic
             return method;
         }
 
+        public static PathMethod GetOuterPreservationPathMethod(PathMethod method, LaneEndpoint source, LaneEndpoint target)
+        {
+            // Road is shared by transit and ordinary cars. Only strip it where we rebuild car paths.
+            return source.PersonalCarsRestricted || target.PersonalCarsRestricted
+                ? SanitizePreservedTrafficPathMethod(method)
+                : GetLayerPreservationPathMethod(method, source.Edge == target.Edge);
+        }
+
         public static PathMethod GetLayerPreservationPathMethod(PathMethod method, bool preserveUturn)
         {
             if (method == 0)

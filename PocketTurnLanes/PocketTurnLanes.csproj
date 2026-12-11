@@ -2,10 +2,25 @@
 
     <PropertyGroup>
         <Configurations>Debug;Release</Configurations>
-        <AssemblyName>DedicatedTurnLanes</AssemblyName>
+        <RequestedPublishProfile Condition="'$(RequestedPublishProfile)' == '' and '$(PublishProfile)' != ''">$([System.IO.Path]::GetFileNameWithoutExtension('$(PublishProfile)'))</RequestedPublishProfile>
+        <RequestedPublishProfile Condition="'$(RequestedPublishProfile)' == '' and '$(PublishProfileName)' != ''">$(PublishProfileName)</RequestedPublishProfile>
+        <RequestedPublishProfile Condition="'$(RequestedPublishProfile)' == '' and '$(PublishProfileFullPath)' != ''">$([System.IO.Path]::GetFileNameWithoutExtension('$(PublishProfileFullPath)'))</RequestedPublishProfile>
+        <RequestedPublishProfile Condition="'$(RequestedPublishProfile)' == '' and '$(WebPublishProfileFile)' != ''">$([System.IO.Path]::GetFileNameWithoutExtension('$(WebPublishProfileFile)'))</RequestedPublishProfile>
+        <ModChannel Condition="'$(ModChannel)' == '' and $([System.String]::Copy('$(RequestedPublishProfile)').EndsWith('Alpha'))">Alpha</ModChannel>
+        <ModChannel Condition="'$(ModChannel)' == '' and ('$(RequestedPublishProfile)' == 'PublishNewMod' or '$(RequestedPublishProfile)' == 'PublishNewVersion' or '$(RequestedPublishProfile)' == 'UpdatePublishedConfiguration')">Stable</ModChannel>
+        <ModChannel Condition="'$(ModChannel)' == ''">Stable</ModChannel>
+        <ModId Condition="'$(ModChannel)' == 'Stable'">DedicatedTurnLanes</ModId>
+        <ModId Condition="'$(ModChannel)' == 'Alpha'">DedicatedTurnLanesAlpha</ModId>
+        <ModId Condition="'$(ModChannel)' == 'Dev'">DedicatedTurnLanesDev</ModId>
+        <ModDisplayName Condition="'$(ModChannel)' == 'Stable'">Dedicated Turn Lanes</ModDisplayName>
+        <ModDisplayName Condition="'$(ModChannel)' == 'Alpha'">Dedicated Turn Lanes Alpha</ModDisplayName>
+        <ModDisplayName Condition="'$(ModChannel)' == 'Dev'">Dedicated Turn Lanes Dev</ModDisplayName>
+        <AssemblyName Condition="'$(ModId)' != ''">$(ModId)</AssemblyName>
 
         <!--The file where mod information which is required for publishing mod on PDX mods are stored-->
-        <PublishConfigurationPath>Properties\PublishConfiguration.xml</PublishConfigurationPath>
+        <PublishConfigurationPath Condition="'$(PublishConfigurationPath)' == ''">Properties\PublishConfiguration.$(ModChannel).xml</PublishConfigurationPath>
+        <DefineConstants Condition="'$(ModChannel)' == 'Alpha'">$(DefineConstants);DEDICATED_TURN_LANES_ALPHA</DefineConstants>
+        <DefineConstants Condition="'$(ModChannel)' == 'Dev'">$(DefineConstants);DEDICATED_TURN_LANES_DEV</DefineConstants>
     </PropertyGroup>
 
     <!--Imports must be after PropertyGroup block-->
@@ -75,10 +90,46 @@
         <EmbeddedResource Include="L10N\lang\*.json" />
     </ItemGroup>
 
+    <Target Name="ValidateModChannel" BeforeTargets="BeforeBuild;Publish">
+        <Error Condition="'$(ModChannel)' != 'Stable' and '$(ModChannel)' != 'Alpha' and '$(ModChannel)' != 'Dev'" Text="Unsupported ModChannel '$(ModChannel)'. Use 'Stable', 'Alpha', or 'Dev'." />
+    </Target>
+
+    <Target Name="ValidatePublishChannelConfiguration" BeforeTargets="Publish" Condition="'$(ModPublisherCommand)' != '' or '$(RequestedPublishProfile)' != ''">
+        <PropertyGroup>
+            <ExpectedModId Condition="'$(ModChannel)' == 'Stable'">DedicatedTurnLanes</ExpectedModId>
+            <ExpectedModId Condition="'$(ModChannel)' == 'Alpha'">DedicatedTurnLanesAlpha</ExpectedModId>
+            <ExpectedModId Condition="'$(ModChannel)' == 'Dev'">DedicatedTurnLanesDev</ExpectedModId>
+            <ExpectedDisplayName Condition="'$(ModChannel)' == 'Stable'">Dedicated Turn Lanes</ExpectedDisplayName>
+            <ExpectedDisplayName Condition="'$(ModChannel)' == 'Alpha'">Dedicated Turn Lanes Alpha</ExpectedDisplayName>
+            <ExpectedDisplayName Condition="'$(ModChannel)' == 'Dev'">Dedicated Turn Lanes Dev</ExpectedDisplayName>
+            <ExpectedPublishConfigurationPath>Properties\PublishConfiguration.$(ModChannel).xml</ExpectedPublishConfigurationPath>
+        </PropertyGroup>
+        <Message Text="Publish profile=$(RequestedPublishProfile) command=$(ModPublisherCommand) channel=$(ModChannel) modId=$(ModId) assembly=$(AssemblyName) target=$(TargetName) config=$(PublishConfigurationPath)" Importance="high" />
+        <Error Condition="'$(RequestedPublishProfile)' != '' and $([System.String]::Copy('$(RequestedPublishProfile)').EndsWith('Alpha')) and '$(ModChannel)' != 'Alpha'" Text="Publish profile '$(RequestedPublishProfile)' requires ModChannel=Alpha, but ModChannel is '$(ModChannel)'." />
+        <Error Condition="'$(RequestedPublishProfile)' == 'PublishNewMod' and '$(ModChannel)' != 'Stable'" Text="Publish profile '$(RequestedPublishProfile)' requires ModChannel=Stable, but ModChannel is '$(ModChannel)'." />
+        <Error Condition="'$(RequestedPublishProfile)' == 'PublishNewVersion' and '$(ModChannel)' != 'Stable'" Text="Publish profile '$(RequestedPublishProfile)' requires ModChannel=Stable, but ModChannel is '$(ModChannel)'." />
+        <Error Condition="'$(RequestedPublishProfile)' == 'UpdatePublishedConfiguration' and '$(ModChannel)' != 'Stable'" Text="Publish profile '$(RequestedPublishProfile)' requires ModChannel=Stable, but ModChannel is '$(ModChannel)'." />
+        <Error Condition="'$(ExpectedModId)' != '' and '$(ModId)' != '$(ExpectedModId)'" Text="Publish channel mismatch for ModChannel=$(ModChannel): expected ModId=$(ExpectedModId), got ModId=$(ModId)." />
+        <Error Condition="'$(ExpectedModId)' != '' and '$(AssemblyName)' != '$(ExpectedModId)'" Text="Publish channel mismatch for ModChannel=$(ModChannel): expected AssemblyName=$(ExpectedModId), got AssemblyName=$(AssemblyName)." />
+        <Error Condition="'$(ExpectedModId)' != '' and '$(TargetName)' != '$(ExpectedModId)'" Text="Publish channel mismatch for ModChannel=$(ModChannel): expected TargetName=$(ExpectedModId), got TargetName=$(TargetName)." />
+        <Error Condition="'$(ExpectedDisplayName)' != '' and '$(ModDisplayName)' != '$(ExpectedDisplayName)'" Text="Publish channel mismatch for ModChannel=$(ModChannel): expected ModDisplayName=$(ExpectedDisplayName), got ModDisplayName=$(ModDisplayName)." />
+        <Error Condition="'$(PublishConfigurationPath)' != '$(ExpectedPublishConfigurationPath)'" Text="Publish channel mismatch for ModChannel=$(ModChannel): expected PublishConfigurationPath=$(ExpectedPublishConfigurationPath), got PublishConfigurationPath=$(PublishConfigurationPath)." />
+    </Target>
+
+    <Target Name="CleanOtherLocalModChannels" BeforeTargets="DeployWIP" Condition="'$(NeedBuild)' == 'true' and '$(CleanOtherModChannels)' != 'false'">
+        <ItemGroup>
+            <OtherLocalModChannelDirs Include="$(LocalModsPath)\DedicatedTurnLanes" Condition="'$(LocalModsPath)' != '' and '$(ModId)' != 'DedicatedTurnLanes' and Exists('$(LocalModsPath)\DedicatedTurnLanes')" />
+            <OtherLocalModChannelDirs Include="$(LocalModsPath)\DedicatedTurnLanesAlpha" Condition="'$(LocalModsPath)' != '' and '$(ModId)' != 'DedicatedTurnLanesAlpha' and Exists('$(LocalModsPath)\DedicatedTurnLanesAlpha')" />
+            <OtherLocalModChannelDirs Include="$(LocalModsPath)\DedicatedTurnLanesDev" Condition="'$(LocalModsPath)' != '' and '$(ModId)' != 'DedicatedTurnLanesDev' and Exists('$(LocalModsPath)\DedicatedTurnLanesDev')" />
+        </ItemGroup>
+        <Message Text="[$(ModId)] Removing other local mod channel outputs: @(OtherLocalModChannelDirs)" Importance="high" Condition="'@(OtherLocalModChannelDirs)' != ''" />
+        <RemoveDir Directories="@(OtherLocalModChannelDirs)" Condition="'@(OtherLocalModChannelDirs)' != ''" />
+    </Target>
+
     <Target Name="BuildFrontend" AfterTargets="DeployWIP" Condition="'$(NeedBuild)' == 'true'">
-        <Message Text="[DedicatedTurnLanes] Building UI module" Importance="high" />
-        <Exec Command="npm install --prefer-offline --no-audit" WorkingDirectory="UI" Condition="!Exists('UI\node_modules')" />
-        <Exec Command="npm run build" WorkingDirectory="UI" />
+        <Message Text="[$(ModId)] Building UI module channel=$(ModChannel)" Importance="high" />
+        <Exec Command="npm.cmd install --prefer-offline --no-audit" WorkingDirectory="UI" Condition="!Exists('UI\node_modules')" />
+        <Exec Command="npm.cmd run build" WorkingDirectory="UI" EnvironmentVariables="MOD_CHANNEL=$(ModChannel);MOD_ID=$(ModId);MOD_DISPLAY_NAME=$(ModDisplayName)" />
     </Target>
 
 </Project>

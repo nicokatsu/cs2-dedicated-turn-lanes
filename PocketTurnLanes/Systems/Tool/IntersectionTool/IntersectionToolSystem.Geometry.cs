@@ -156,7 +156,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            float edgeLength = curve.m_Length > 0.01f ? curve.m_Length : MathUtils.Length(curve.m_Bezier);
+            float edgeLength = GetCurveLength(curve);
             if (!TryCalculateLateHalfSplitGeometry(
                     "direct-short-edge",
                     nodeEntity,
@@ -412,17 +412,15 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 ExpectedFarIntersectionDistance = usesLateHalfPocket ? farIntersectionDistance : 0f,
                 ExpectedUsableLength = usesLateHalfPocket ? usableLength : 0f,
                 ExpectedPocketDistance = pocketDistance,
-                ExpectedTargetDistance = targetDistance,
                 ExpectedTargetPocketLength = targetPocketLength,
-                ExpectedHitPosition = hitPosition,
                 OriginalForwardLanes = prefabMatch.OriginalCounts.Forward,
                 OriginalBackwardLanes = prefabMatch.OriginalCounts.Backward,
                 TargetForwardLanes = prefabMatch.TargetCounts.Forward,
                 TargetBackwardLanes = prefabMatch.TargetCounts.Backward,
+                CarRequirement = prefabMatch.CarRequirement,
                 MergeRequest = new NodeMergeDefinitionRequest
                 {
                     Prefab = sourcePrefab,
-                    RemovedNode = removableNode,
                     StartNode = startNode,
                     EndNode = endNode,
                     MergedCurve = mergedBezier,
@@ -430,27 +428,25 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     RandomSeed = GetDefinitionRandomSeed(edgeEntity),
                     HasUpgraded = hasUpgraded,
                     Upgraded = upgraded,
-                    FirstDeletion = new EdgeDeletionDefinitionRequest
-                    {
-                        Edge = edgeEntity,
-                        StartNode = edge.m_Start,
-                        EndNode = edge.m_End,
-                        Curve = curve.m_Bezier,
-                        Length = curve.m_Length > 0.01f ? curve.m_Length : MathUtils.Length(curve.m_Bezier)
-                    },
-                    SecondDeletion = new EdgeDeletionDefinitionRequest
-                    {
-                        Edge = continuationEdge,
-                        StartNode = continuationEdgeData.m_Start,
-                        EndNode = continuationEdgeData.m_End,
-                        Curve = continuationCurve.m_Bezier,
-                        Length = continuationCurve.m_Length > 0.01f ? continuationCurve.m_Length : MathUtils.Length(continuationCurve.m_Bezier)
-                    }
+                    FirstDeletion = CreateEdgeDeletion(edgeEntity, edge, curve),
+                    SecondDeletion = CreateEdgeDeletion(continuationEdge, continuationEdgeData, continuationCurve)
                 }
             };
 
             Mod.LogDiagnostic($"[IntersectionTool] Road-node merge fallback accepted shortEdge={FormatEntity(edgeEntity)} removableNode={FormatEntity(removableNode)} continuation={FormatEntity(continuationEdge)} farNode={FormatEntity(farNode)} mode={candidate.Mode} sourcePrefab={GetPrefabNameFromPrefab(sourcePrefab)} shortLength={curve.m_Length:0.##}m continuationLength={continuationCurve.m_Length:0.##}m mergedLength={mergedLength:0.##}m split={splitPosition:0.###} splitDistance={splitDistance:0.##}m intersection={intersectionDistance:0.##}m farIntersection={candidate.ExpectedFarIntersectionDistance:0.##}m usable={candidate.ExpectedUsableLength:0.##}m pocket={pocketDistance:0.##}m requestedPocket={targetPocketLength:0.##}m target={targetDistance:0.##}m. Safety: removable node has exactly two connected road edges and both prefabs match.");
             return true;
+        }
+
+        private static EdgeDeletionDefinitionRequest CreateEdgeDeletion(Entity entity, in Edge edge, in Curve curve)
+        {
+            return new EdgeDeletionDefinitionRequest
+            {
+                Edge = entity,
+                StartNode = edge.m_Start,
+                EndNode = edge.m_End,
+                Curve = curve.m_Bezier,
+                Length = GetCurveLength(curve)
+            };
         }
 
         private bool TryBuildBalancedOppositeTargetNodeMergeCandidate(
@@ -485,9 +481,13 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            if (!IsValidIntersection(farNode))
+            if (!TryIsMultiRoadIntersectionEndpoint(
+                    farNode,
+                    out int farConnectedEdges,
+                    out int farRoadEdges,
+                    out string farIntersectionDetail))
             {
-                Mod.LogDiagnostic($"[IntersectionTool] Balanced road-node merge rejected shortEdge={FormatEntity(edgeEntity)} continuation={FormatEntity(continuationEdge)} farNode={FormatEntity(farNode)}: far node is not a valid intersection for opposite-side lane repair.");
+                Mod.LogDiagnostic($"[IntersectionTool] Balanced road-node merge rejected shortEdge={FormatEntity(edgeEntity)} continuation={FormatEntity(continuationEdge)} farNode={FormatEntity(farNode)}: far node is not a multi-road intersection for opposite-side lane repair farConnectedEdges={farConnectedEdges} farRoadEdges={farRoadEdges}. {farIntersectionDetail}");
                 return false;
             }
 
@@ -585,20 +585,32 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            float splitDistance = nearIntersectionDistance + halfUsableLength;
-            float splitPosition = GetCurvePositionAtDistance(
-                mergedBezier,
-                nodeIsStartOnMergedEdge,
-                splitDistance);
-            if (splitPosition < minSplit || splitPosition > maxSplit)
+            if (!TryCalculateHalfSplitTargetPlan(
+                    mergedBezier,
+                    nodeIsStartOnMergedEdge,
+                    minSplit,
+                    maxSplit,
+                    mergedLength,
+                    nearIntersectionDistance,
+                    farIntersectionDistance,
+                    out HalfSplitTargetPlan halfPlan,
+                    out HalfSplitTargetPlanFailure halfPlanFailure))
             {
-                Mod.LogDiagnostic($"[IntersectionTool] Balanced road-node merge rejected shortEdge={FormatEntity(edgeEntity)} continuation={FormatEntity(continuationEdge)} targetPrefab={GetPrefabNameFromPrefab(prefabMatch.Prefab)}: half split is outside safe split range split={splitPosition:0.###} minSplit={minSplit:0.###} maxSplit={maxSplit:0.###} splitDistance={splitDistance:0.##}m mergedLength={mergedLength:0.##}m nearMargin={nearIntersectionDistance:0.##}m farMargin={farIntersectionDistance:0.##}m usable={usableLength:0.##}m.");
+                if (halfPlanFailure == HalfSplitTargetPlanFailure.PocketTooShort)
+                {
+                    Mod.LogDiagnostic($"[IntersectionTool] Balanced road-node merge rejected shortEdge={FormatEntity(edgeEntity)} continuation={FormatEntity(continuationEdge)} targetPrefab={GetPrefabNameFromPrefab(prefabMatch.Prefab)}: usable length is too small after both intersection margins mergedLength={mergedLength:0.##}m nearMargin={nearIntersectionDistance:0.##}m farMargin={farIntersectionDistance:0.##}m usable={halfPlan.UsableLength:0.##}m half={halfPlan.HalfPocketLength:0.##}m minPocket={MinimumPocketLaneLength:0.##}m effectiveMinPocket={GetEffectiveMinimumPocketLength():0.##}m requestedPocket={targetPocketLength:0.##}m.");
+                    return false;
+                }
+
+                Mod.LogDiagnostic($"[IntersectionTool] Balanced road-node merge rejected shortEdge={FormatEntity(edgeEntity)} continuation={FormatEntity(continuationEdge)} targetPrefab={GetPrefabNameFromPrefab(prefabMatch.Prefab)}: half split is outside safe split range split={halfPlan.CurvePosition:0.###} minSplit={minSplit:0.###} maxSplit={maxSplit:0.###} splitDistance={halfPlan.TargetDistance:0.##}m mergedLength={mergedLength:0.##}m nearMargin={nearIntersectionDistance:0.##}m farMargin={farIntersectionDistance:0.##}m usable={halfPlan.UsableLength:0.##}m.");
                 return false;
             }
 
-            splitDistance = GetCurveDistanceFromNode(mergedBezier, nodeIsStartOnMergedEdge, splitPosition);
-            float pocketDistance = math.max(0f, splitDistance - nearIntersectionDistance);
-            float3 hitPosition = MathUtils.Position(mergedBezier, splitPosition);
+            halfUsableLength = halfPlan.HalfPocketLength;
+            float splitPosition = halfPlan.CurvePosition;
+            float splitDistance = halfPlan.SplitDistance;
+            float pocketDistance = halfPlan.PocketDistance;
+            float3 hitPosition = halfPlan.HitPosition;
             bool hasMergedUpgraded = EntityManager.TryGetComponent(continuationEdge, out Upgraded mergedUpgraded);
             FarIntersectionTrafficSnapshot farSnapshot = m_SplitLaneConnectionFixSystem != null
                 ? m_SplitLaneConnectionFixSystem.CaptureFarIntersectionTrafficSnapshot(farNode, continuationEdge)
@@ -619,8 +631,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 PostMergeInvertTarget = postMergeInvertTarget,
                 HasTargetUpgrade = prefabMatch.HasTargetUpgrade,
                 TargetUpgrade = prefabMatch.TargetUpgrade,
-                ShortEdgeLength = curve.m_Length > 0.01f ? curve.m_Length : MathUtils.Length(curve.m_Bezier),
-                ContinuationEdgeLength = continuationCurve.m_Length > 0.01f ? continuationCurve.m_Length : MathUtils.Length(continuationCurve.m_Bezier),
+                ShortEdgeLength = GetCurveLength(curve),
+                ContinuationEdgeLength = GetCurveLength(continuationCurve),
                 MergedLength = mergedLength,
                 ExpectedSplitPosition = splitPosition,
                 ExpectedSplitDistance = splitDistance,
@@ -628,18 +640,16 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 ExpectedFarIntersectionDistance = farIntersectionDistance,
                 ExpectedUsableLength = usableLength,
                 ExpectedPocketDistance = pocketDistance,
-                ExpectedTargetDistance = splitDistance,
                 ExpectedTargetPocketLength = targetPocketLength,
-                ExpectedHitPosition = hitPosition,
                 OriginalForwardLanes = continuationRoadCounts.Forward,
                 OriginalBackwardLanes = continuationRoadCounts.Backward,
                 TargetForwardLanes = prefabMatch.TargetCounts.Forward,
                 TargetBackwardLanes = prefabMatch.TargetCounts.Backward,
+                CarRequirement = prefabMatch.CarRequirement,
                 FarIntersectionSnapshot = farSnapshot,
                 MergeRequest = new NodeMergeDefinitionRequest
                 {
                     Prefab = prefabMatch.Prefab,
-                    RemovedNode = removableNode,
                     StartNode = startNode,
                     EndNode = endNode,
                     MergedCurve = mergedBezier,
@@ -647,22 +657,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     RandomSeed = GetDefinitionRandomSeed(continuationEdge),
                     HasUpgraded = hasMergedUpgraded,
                     Upgraded = mergedUpgraded,
-                    FirstDeletion = new EdgeDeletionDefinitionRequest
-                    {
-                        Edge = edgeEntity,
-                        StartNode = edge.m_Start,
-                        EndNode = edge.m_End,
-                        Curve = curve.m_Bezier,
-                        Length = curve.m_Length > 0.01f ? curve.m_Length : MathUtils.Length(curve.m_Bezier)
-                    },
-                    SecondDeletion = new EdgeDeletionDefinitionRequest
-                    {
-                        Edge = continuationEdge,
-                        StartNode = continuationEdgeData.m_Start,
-                        EndNode = continuationEdgeData.m_End,
-                        Curve = continuationCurve.m_Bezier,
-                        Length = continuationCurve.m_Length > 0.01f ? continuationCurve.m_Length : MathUtils.Length(continuationCurve.m_Bezier)
-                    }
+                    FirstDeletion = CreateEdgeDeletion(edgeEntity, edge, curve),
+                    SecondDeletion = CreateEdgeDeletion(continuationEdge, continuationEdgeData, continuationCurve)
                 }
             };
 
@@ -695,12 +691,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            float shortLength = curve.m_Length > 0.01f
-                ? curve.m_Length
-                : MathUtils.Length(curve.m_Bezier);
-            float continuationLength = fallbackContext.ContinuationCurve.m_Length > 0.01f
-                ? fallbackContext.ContinuationCurve.m_Length
-                : MathUtils.Length(fallbackContext.ContinuationCurve.m_Bezier);
+            float shortLength = GetCurveLength(curve);
+            float continuationLength = GetCurveLength(fallbackContext.ContinuationCurve);
             float3 hitPosition = MathUtils.Position(curve.m_Bezier, 0.5f);
             TransitionConnectionSnapshot reverseSnapshot = m_SplitLaneConnectionFixSystem != null
                 ? m_SplitLaneConnectionFixSystem.CaptureTransitionReverseConnections(
@@ -727,19 +719,17 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 ShortEdgeLength = shortLength,
                 ContinuationEdgeLength = continuationLength,
                 MergedLength = shortLength,
-                ExpectedSplitPosition = 0f,
                 ExpectedSplitDistance = shortLength,
                 ExpectedIntersectionDistance = 0f,
                 ExpectedFarIntersectionDistance = 0f,
                 ExpectedUsableLength = shortLength,
                 ExpectedPocketDistance = shortLength,
-                ExpectedTargetDistance = shortLength,
                 ExpectedTargetPocketLength = shortLength,
-                ExpectedHitPosition = hitPosition,
                 OriginalForwardLanes = prefabMatch.OriginalCounts.Forward,
                 OriginalBackwardLanes = prefabMatch.OriginalCounts.Backward,
                 TargetForwardLanes = prefabMatch.TargetCounts.Forward,
                 TargetBackwardLanes = prefabMatch.TargetCounts.Backward,
+                CarRequirement = prefabMatch.CarRequirement,
                 TransitionReverseSnapshot = reverseSnapshot
             };
 
@@ -983,6 +973,18 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             return true;
         }
 
+        private bool IsMultiRoadIntersectionEndpoint(Entity nodeEntity)
+        {
+            int connectedEdgeCount;
+            int roadEdgeCount;
+            string detail;
+            return TryIsMultiRoadIntersectionEndpoint(
+                nodeEntity,
+                out connectedEdgeCount,
+                out roadEdgeCount,
+                out detail);
+        }
+
         private bool TryIsMultiRoadIntersectionEndpoint(
             Entity nodeEntity,
             out int connectedEdgeCount,
@@ -1019,7 +1021,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             connectedEdgeCount = connectedEdges.Length;
             roadEdgeCount = CountRoadConnectedEdges(connectedEdges);
             detail = $"connectedEdges={connectedEdgeCount} roadEdges={roadEdgeCount}";
-            return connectedEdgeCount > 2 && roadEdgeCount > 2;
+            return roadEdgeCount > 2;
         }
 
         private bool TryCalculateMergedSplitGeometry(

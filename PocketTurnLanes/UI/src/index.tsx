@@ -1,9 +1,11 @@
 import { ModRegistrar } from "cs2/modding";
-import { DedicatedTurnLanesButton } from "mods/dedicated-turn-lanes-button";
+import { CustomRoadAssetMatchPanel } from "./custom-road-asset-match-panel";
+import { resolveVanillaUiModules } from "./vanilla-ui";
+import "images/dedicated-turn-lanes-icon-default.svg";
 
 const register: ModRegistrar = (moduleRegistry) => {
-
-    moduleRegistry.append("GameTopLeft", DedicatedTurnLanesButton);
+    const vanilla = resolveVanillaUiModules(moduleRegistry);
+    moduleRegistry.append("Game", () => <CustomRoadAssetMatchPanel vanilla={vanilla} />);
 }
 
 export default register;

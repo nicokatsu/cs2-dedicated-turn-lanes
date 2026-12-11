@@ -157,6 +157,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             int extraTargetLaneIndex = selectedReverseTargets[extraTargetListIndex].LaneIndex;
 
             CollectConnectorLanes(request.SplitNode, request.PocketEdge, outerEdge, m_ExistingConnectorLanes);
+            ExcludeRestrictedConnectors(request, m_ExistingConnectorLanes);
             if (m_ExistingConnectorLanes.Count == 0)
             {
                 reason = $"roadMappingSkipped=balancedReverseWaitingForGeneratedConnectorTemplate source={m_ReverseSourceLanes.Count} target={m_ReverseTargetLanes.Count}";
@@ -175,7 +176,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     branchSourceLaneIndex,
                     m_ExistingConnectorLanes,
                     preferExistingConnectors: !farSnapshotTurnEvidence,
-                    FormatLaneOrder,
                     out LaneMapping[] balancedReverseMappings,
                     out string balancedMappingSource,
                     out string balancedMappingReason))
@@ -211,8 +211,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     m_ReverseTargetLanes,
                     request.PocketEdge,
                     outerEdge,
-                    FormatLaneOrder,
-                    FormatSnapshot,
                     out LaneMapping[] snapshotReverseMappings,
                     out mappingSource,
                     out string snapshotReason))
@@ -244,11 +242,11 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             mappingSource = "none";
             reason = string.Empty;
             CollectConnectorLanes(request.SplitNode, request.PocketEdge, outerEdge, m_ExistingConnectorLanes);
+            ExcludeRestrictedConnectors(request, m_ExistingConnectorLanes);
             if (!TrafficLaneMappingBuilder.TryBuildStraightMappings(
                     m_ReverseSourceLanes,
                     m_ReverseTargetLanes,
                     m_ExistingConnectorLanes,
-                    FormatLaneOrder,
                     out LaneMapping[] reverseMappings,
                     out mappingSource,
                     out string buildReason))

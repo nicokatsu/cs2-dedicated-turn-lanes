@@ -10,6 +10,8 @@ Balanced repair can branch in both directions. A short-edge transition restores 
 
 Use the captured far-node snapshot to identify the reverse extra lane on a balanced repair. If snapshot evidence and geometric fallback cannot distinguish the lane, skip that direction.
 
+An extra road branch requires personal-car-capable endpoints. Preserve existing connections involving a restricted lane even when they cannot supply that branch.
+
 ## Preservation
 
 Balanced construction captures all far-node overrides before mutation. Remap old continuation endpoints to the generated outer edge and retain the other edges, methods, unsafe state and Traffic maps.

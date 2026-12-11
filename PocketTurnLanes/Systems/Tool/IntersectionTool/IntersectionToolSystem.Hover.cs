@@ -15,6 +15,7 @@ using Unity.Mathematics;
 using PathMethod = Game.Pathfind.PathMethod;
 using NetCarLane = Game.Net.CarLane;
 using NetSubLane = Game.Net.SubLane;
+using PathNode = Game.Pathfind.PathNode;
 
 namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 {
@@ -27,7 +28,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return Entity.Null;
             }
 
-            if (IsValidIntersection(entity))
+            if (IsMultiRoadIntersectionEndpoint(entity))
             {
                 return entity;
             }
@@ -63,7 +64,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 }
             }
 
-            return IsValidIntersection(closestNode) ? closestNode : Entity.Null;
+            return IsMultiRoadIntersectionEndpoint(closestNode) ? closestNode : Entity.Null;
         }
 
         private bool ShouldIgnorePreviewNodeMergeEdgeHit(Entity edgeEntity, RaycastHit hit)
@@ -131,21 +132,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             return false;
         }
 
-        private bool IsValidIntersection(Entity entity)
-        {
-            if (entity == Entity.Null || !EntityManager.Exists(entity))
-            {
-                return false;
-            }
-
-            if (!EntityManager.HasComponent<Node>(entity) || EntityManager.HasComponent<Roundabout>(entity))
-            {
-                return false;
-            }
-
-            return EntityManager.TryGetBuffer(entity, true, out DynamicBuffer<ConnectedEdge> connectedEdges) && connectedEdges.Length >= 2;
-        }
-
         private void UpdateHoveredIntersection(Entity entity)
         {
             if (entity == m_HoveredIntersection)
@@ -154,10 +140,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             }
 
             m_HoveredIntersection = entity;
-            m_PreviewDirty = entity != Entity.Null;
-            m_PreviewReady = false;
-            m_ApplyPreviewNextFrame = false;
-            m_PreviewValidationPending = false;
+            m_RebuildSplitPreviewForApply = false;
+            m_PreviewState.Reset();
             m_PreviewIntersection = Entity.Null;
             m_PreviewEdge = Entity.Null;
 
@@ -238,20 +222,15 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             m_NextPreviewCandidates.Clear();
             m_PreviewNodeMergeCandidates.Clear();
             m_QueuedReplacementCandidates.Clear();
-            m_HasReplacementPreviewDefinitions = false;
-            m_HasShortEdgeReplacementPreviewDefinitions = false;
-            m_NormalReplacementPreviewDefinitionsQueued = false;
-            m_ShortEdgeReplacementPreviewAttempted = false;
+            ResetVisualBatch();
             m_NodeMergeDefinitionsReadyForApply = false;
-            m_ShortEdgeReplacementPreviewQueuedCount = 0;
 
             int splitQueuedCount = 0;
-            int shortEdgeReplacementPreviewQueuedCount = 0;
-            int shortEdgePreviewDegradedCount = 0;
             int nodeMergeApplyCandidateCount = 0;
             int skippedCount = 0;
             JobHandle result = inputDeps;
             Entity lastQueuedEdge = Entity.Null;
+            HashSet<PathNode> restrictedNodes = GetRestrictedCarLaneNodes(connectedEdges);
 
             for (int i = 0; i < connectedEdges.Length; i++)
             {
@@ -290,7 +269,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     continue;
                 }
 
-                if (!ApproachNeedsPocketLane(nodeEntity, edgeEntity, connectedEdges, out string demandReason))
+                if (!ApproachNeedsPocketLane(nodeEntity, edgeEntity, connectedEdges, restrictedNodes, out string demandReason))
                 {
                     skippedCount++;
                     Mod.LogDiagnostic($"[IntersectionTool] Skip edge {FormatEntity(edgeEntity)} prefab={GetPrefabName(edgeEntity)}: no dedicated turn lane demand at node {FormatEntity(nodeEntity)}. {demandReason}");
@@ -358,36 +337,20 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     m_PreviewNodeMergeCandidates.Add(mergeCandidate);
                     nodeMergeApplyCandidateCount++;
                     lastQueuedEdge = edgeEntity;
-                    Mod.LogDiagnostic($"[IntersectionTool] Road-node merge fallback candidate found; apply candidate is queued shortEdge={FormatEntity(edgeEntity)} removableNode={FormatEntity(mergeCandidate.RemovableNode)} continuation={FormatEntity(mergeCandidate.ContinuationEdge)} farNode={FormatEntity(mergeCandidate.FarNode)} mode={mergeCandidate.Mode} laneRepair={mergeCandidate.LaneRepairMode} sourcePrefab={GetPrefabNameFromPrefab(mergeCandidate.SourcePrefab)} mergePrefab={GetPrefabNameFromPrefab(mergeCandidate.MergeRequest.Prefab)} targetPrefab={GetPrefabNameFromPrefab(mergeCandidate.TargetPrefab)} previewOrientation={(mergeCandidate.InvertTarget ? "reversed" : "direct")} postMergeOrientation={(mergeCandidate.PostMergeInvertTarget ? "reversed" : "direct")} shortLength={mergeCandidate.ShortEdgeLength:0.##}m continuationLength={mergeCandidate.ContinuationEdgeLength:0.##}m mergedLength={mergeCandidate.MergedLength:0.##}m nearMargin={mergeCandidate.ExpectedIntersectionDistance:0.##}m farMargin={mergeCandidate.ExpectedFarIntersectionDistance:0.##}m usable={mergeCandidate.ExpectedUsableLength:0.##}m expectedSplit={mergeCandidate.ExpectedSplitDistance:0.##}m expectedPocket={mergeCandidate.ExpectedPocketDistance:0.##}m lanes={mergeCandidate.OriginalForwardLanes}/{mergeCandidate.OriginalBackwardLanes}->{mergeCandidate.TargetForwardLanes}/{mergeCandidate.TargetBackwardLanes} frame={UnityEngine.Time.frameCount} singleShortEdgeReplacementPreview=pending-sync.");
-                }
-            }
-
-            if (nodeMergeApplyCandidateCount > 0)
-            {
-                if (splitQueuedCount == 0)
-                {
-                    QueueShortEdgeReplacementPreviews(
-                        ref result,
-                        "no normal split preview definitions were queued, so short-edge fallback preview can start immediately",
-                        out shortEdgeReplacementPreviewQueuedCount,
-                        out shortEdgePreviewDegradedCount);
-                }
-                else
-                {
-                    Mod.LogDiagnostic($"[IntersectionTool] Deferring {nodeMergeApplyCandidateCount} short-edge replacement hover preview definition(s) until normal split preview replacement definitions can be queued in the same tool frame splitDefinitions={splitQueuedCount}.");
+                    Mod.LogDiagnostic($"[IntersectionTool] Road-node merge fallback candidate found; apply candidate is queued shortEdge={FormatEntity(edgeEntity)} removableNode={FormatEntity(mergeCandidate.RemovableNode)} continuation={FormatEntity(mergeCandidate.ContinuationEdge)} farNode={FormatEntity(mergeCandidate.FarNode)} mode={mergeCandidate.Mode} laneRepair={mergeCandidate.LaneRepairMode} sourcePrefab={GetPrefabNameFromPrefab(mergeCandidate.SourcePrefab)} mergePrefab={GetPrefabNameFromPrefab(mergeCandidate.MergeRequest.Prefab)} targetPrefab={GetPrefabNameFromPrefab(mergeCandidate.TargetPrefab)} previewOrientation={(mergeCandidate.InvertTarget ? "reversed" : "direct")} postMergeOrientation={(mergeCandidate.PostMergeInvertTarget ? "reversed" : "direct")} shortLength={mergeCandidate.ShortEdgeLength:0.##}m continuationLength={mergeCandidate.ContinuationEdgeLength:0.##}m mergedLength={mergeCandidate.MergedLength:0.##}m nearMargin={mergeCandidate.ExpectedIntersectionDistance:0.##}m farMargin={mergeCandidate.ExpectedFarIntersectionDistance:0.##}m usable={mergeCandidate.ExpectedUsableLength:0.##}m expectedSplit={mergeCandidate.ExpectedSplitDistance:0.##}m expectedPocket={mergeCandidate.ExpectedPocketDistance:0.##}m lanes={mergeCandidate.OriginalForwardLanes}/{mergeCandidate.OriginalBackwardLanes}->{mergeCandidate.TargetForwardLanes}/{mergeCandidate.TargetBackwardLanes} frame={UnityEngine.Time.frameCount} previewGeometry=pending.");
                 }
             }
 
             int queuedCount = splitQueuedCount + nodeMergeApplyCandidateCount;
             if (queuedCount > 0)
             {
-                bool hasPendingShortEdgeReplacementPreview = shortEdgeReplacementPreviewQueuedCount > 0;
                 m_PreviewIntersection = nodeEntity;
                 m_PreviewEdge = lastQueuedEdge;
                 m_PreviewEdgeCount = queuedCount;
-                m_PreviewReady = nodeMergeApplyCandidateCount > 0 && splitQueuedCount == 0 && !hasPendingShortEdgeReplacementPreview;
-                m_PreviewValidationPending = splitQueuedCount > 0 || hasPendingShortEdgeReplacementPreview;
-                m_PreviewDirty = false;
+                if (splitQueuedCount == 0)
+                {
+                    m_PreviewState.FinishValidation(true);
+                }
                 m_PreviewCreatedFrame = UnityEngine.Time.frameCount;
                 if (splitQueuedCount > 0)
                 {
@@ -398,7 +361,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     m_OverlaySystem.Clear();
                 }
 
-                Mod.LogDiagnostic($"[IntersectionTool] Created preview/apply state around node {FormatEntity(nodeEntity)} splitDefinitions={splitQueuedCount} shortEdgeReplacementPreviewCandidates={shortEdgeReplacementPreviewQueuedCount} shortEdgeReplacementPreviewDefinitions={m_ShortEdgeReplacementPreviewQueuedCount} shortEdgePreviewDegraded={shortEdgePreviewDegradedCount} roadNodeMergeApplyCandidates={nodeMergeApplyCandidateCount}; skipped {skippedCount} edge(s).");
+                Mod.LogDiagnostic($"[IntersectionTool] Discovered approaches node={FormatEntity(nodeEntity)} splitDefinitions={splitQueuedCount} shortEdgeCandidates={nodeMergeApplyCandidateCount} skipped={skippedCount} clickPending={m_PreviewState.ClickPending}.");
             }
             else
             {
@@ -440,6 +403,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             int subLaneCount = edgeSubLanes.Length;
             int carLaneComponentCount = 0;
             int motorRoadLaneCount = 0;
+            int restrictedLaneCount = 0;
             int bicycleOnlyCount = 0;
             int nonRoadMethodCount = 0;
             int missingPrefabRefCount = 0;
@@ -477,7 +441,14 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 
                 if (NetTopologyHelpers.HasMotorRoadLaneSemantics(pathMethods, carLaneData.m_RoadTypes))
                 {
-                    motorRoadLaneCount++;
+                    if (NetTopologyHelpers.AllowsPersonalCars(carLaneData))
+                    {
+                        motorRoadLaneCount++;
+                    }
+                    else
+                    {
+                        restrictedLaneCount++;
+                    }
                 }
                 else if ((carLaneData.m_RoadTypes & RoadTypes.Bicycle) != 0)
                 {
@@ -485,7 +456,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 }
             }
 
-            detail = $"edgeSubLanes={subLaneCount} carLaneComponents={carLaneComponentCount} motorRoadLanes={motorRoadLaneCount} bicycleOnlyCarLanes={bicycleOnlyCount} nonRoadMethod={nonRoadMethodCount} missingPrefabRef={missingPrefabRefCount} missingCarLaneData={missingCarLaneDataCount}";
+            detail = $"edgeSubLanes={subLaneCount} carLaneComponents={carLaneComponentCount} personalCarLanes={motorRoadLaneCount} restricted={restrictedLaneCount} bicycleOnlyCarLanes={bicycleOnlyCount} nonRoadMethod={nonRoadMethodCount} missingPrefabRef={missingPrefabRefCount} missingCarLaneData={missingCarLaneDataCount}";
             return motorRoadLaneCount > 0;
         }
 
@@ -514,10 +485,44 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             return false;
         }
 
+        // Node connectors can use a generic prefab. Check the actual edge lanes on both sides too.
+        private HashSet<PathNode> GetRestrictedCarLaneNodes(DynamicBuffer<ConnectedEdge> connectedEdges)
+        {
+            HashSet<PathNode> restricted = null;
+            for (int i = 0; i < connectedEdges.Length; i++)
+            {
+                if (!EntityManager.TryGetBuffer(connectedEdges[i].m_Edge, true, out DynamicBuffer<NetSubLane> lanes))
+                {
+                    continue;
+                }
+
+                for (int j = 0; j < lanes.Length; j++)
+                {
+                    Entity entity = lanes[j].m_SubLane;
+                    if ((lanes[j].m_PathMethods & PathMethod.Road) == 0 ||
+                        !EntityManager.TryGetComponent(entity, out PrefabRef prefab) ||
+                        !EntityManager.TryGetComponent(prefab.m_Prefab, out CarLaneData data) ||
+                        !NetTopologyHelpers.RestrictsPersonalCars(data.m_RestrictedCarTypes) ||
+                        EntityManager.HasComponent<Deleted>(entity) ||
+                        !EntityManager.TryGetComponent(entity, out Lane lane))
+                    {
+                        continue;
+                    }
+
+                    restricted ??= new HashSet<PathNode>();
+                    restricted.Add(lane.m_StartNode);
+                    restricted.Add(lane.m_EndNode);
+                }
+            }
+
+            return restricted;
+        }
+
         private bool ApproachNeedsPocketLane(
             Entity nodeEntity,
             Entity edgeEntity,
             DynamicBuffer<ConnectedEdge> connectedEdges,
+            HashSet<PathNode> restrictedNodes,
             out string reason)
         {
             int roadEdgeCount = CountRoadConnectedEdges(connectedEdges);
@@ -553,7 +558,9 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     continue;
                 }
 
-                if (targetEdge == edgeEntity || !IsRoadEdge(targetEdge))
+                if (targetEdge == edgeEntity || !IsRoadEdge(targetEdge) ||
+                    (restrictedNodes != null &&
+                     (restrictedNodes.Contains(lane.m_StartNode) || restrictedNodes.Contains(lane.m_EndNode))))
                 {
                     ignoredConnectorCount++;
                     continue;
@@ -726,8 +733,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            bool isMotorRoadLane = NetTopologyHelpers.HasMotorRoadLaneSemantics(pathMethods, carLaneData.m_RoadTypes);
-            detail = $"lanePrefab={FormatEntity(prefabRef.m_Prefab)} roadTypes={carLaneData.m_RoadTypes} pathMethods={pathMethods} isMotorRoadLane={isMotorRoadLane}";
+            bool isMotorRoadLane = NetTopologyHelpers.AllowsPersonalCars(carLaneData);
+            detail = $"lanePrefab={FormatEntity(prefabRef.m_Prefab)} roadTypes={carLaneData.m_RoadTypes} restricted={carLaneData.m_RestrictedCarTypes} pathMethods={pathMethods} allowsPersonalCars={isMotorRoadLane}";
             return isMotorRoadLane;
         }
     }

@@ -27,17 +27,15 @@ namespace PocketTurnLanes.Tool.Traffic
 
         public static void CountTrackStats(
             TrafficMappingPlan plan,
-            PathMethod method,
-            LaneEndpoint targetEndpoint)
+            PathMethod method)
         {
-            CountPreservedTrackStats(plan, method, targetEndpoint);
+            CountPreservedTrackStats(plan, method);
         }
 
         public static void CountPreservedConnectionStats(
             TrafficMappingPlan plan,
             PathMethod method,
-            bool isUnsafe,
-            LaneEndpoint targetEndpoint)
+            bool isUnsafe)
         {
             if ((method & ~PathMethod.Road) != 0)
             {
@@ -49,28 +47,25 @@ namespace PocketTurnLanes.Tool.Traffic
                 plan.PreservationUnsafeConnections++;
             }
 
-            CountPreservedTrackStats(plan, method, targetEndpoint);
+            CountPreservedTrackStats(plan, method);
         }
 
         public static void AddOrMergePreservationMapping(
             TrafficMappingPlan plan,
             LaneMapping mapping,
-            SourceLaneKey sourceKey,
-            LaneEndpoint targetEndpoint)
+            SourceLaneKey sourceKey)
         {
             TrafficMappingPlanMerge.AddOrMergeFinal(plan.BySource, mapping);
             plan.PreservationSourceKeys.Add(sourceKey);
             CountPreservedConnectionStats(
                 plan,
                 mapping.Method,
-                mapping.IsUnsafe,
-                targetEndpoint);
+                mapping.IsUnsafe);
         }
 
         private static void CountPreservedTrackStats(
             TrafficMappingPlan plan,
-            PathMethod method,
-            LaneEndpoint targetEndpoint)
+            PathMethod method)
         {
             if ((method & PathMethod.Track) == 0)
             {
@@ -78,15 +73,6 @@ namespace PocketTurnLanes.Tool.Traffic
             }
 
             plan.PreservationTrackConnections++;
-            if (TrafficPathMethods.IsTrackOnlyEndpoint(targetEndpoint))
-            {
-                plan.PreservationTrackOnlyTargets++;
-            }
-
-            if ((method & (PathMethod.Road | PathMethod.Track)) == (PathMethod.Road | PathMethod.Track))
-            {
-                plan.PreservationSharedTrackConnections++;
-            }
         }
     }
 }

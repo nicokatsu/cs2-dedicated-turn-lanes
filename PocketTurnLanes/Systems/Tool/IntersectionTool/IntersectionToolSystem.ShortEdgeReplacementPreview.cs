@@ -1,51 +1,43 @@
+using System.Collections.Generic;
 using Colossal.Entities;
-using Colossal.Mathematics;
 using Game.Common;
 using Game.Net;
 using Game.Prefabs;
 using Game.Tools;
 using PocketTurnLanes.Tool;
+using PocketTurnLanes.Tool.SplitGeometry;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
+using static PocketTurnLanes.Tool.SplitGeometry.SplitGeometryMath;
 
 namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 {
     public partial class IntersectionToolSystem
     {
-        private void QueueShortEdgeReplacementPreviews(
-            ref JobHandle result,
-            string reason,
-            out int queuedCount,
-            out int degradedCount)
+        private const float PreviewGeometryTolerance = 1f;
+        private int m_PreviewBatch;
+        private bool m_UseApproximateShortEdges;
+        private readonly List<ShortEdgePreviewPlan> m_ShortEdgeGeometryPlans = new List<ShortEdgePreviewPlan>();
+
+        internal IReadOnlyList<ShortEdgePreviewPlan> PendingShortEdgeGeometry =>
+            IsToolEnabled && m_ToolSystem.activeTool == this && m_PreviewState.VisualPending &&
+            m_PreviewIntersection == m_HoveredIntersection && m_ShortEdgeGeometryPlans.Count > 0
+                ? m_ShortEdgeGeometryPlans : null;
+
+        private void QueueShortEdgeReplacementPreviews(ref JobHandle result)
         {
-            queuedCount = 0;
-            degradedCount = 0;
-
-            if (m_ShortEdgeReplacementPreviewAttempted)
+            int queued = 0;
+            foreach (NodeMergeCandidate candidate in m_PreviewNodeMergeCandidates)
             {
-                Mod.LogDiagnostic($"[IntersectionTool] Short-edge replacement hover preview batch was already attempted; skipping duplicate queue reason={reason} queuedDefinitions={m_ShortEdgeReplacementPreviewQueuedCount} activePreview={m_HasShortEdgeReplacementPreviewDefinitions}.");
-                return;
-            }
-
-            m_ShortEdgeReplacementPreviewAttempted = true;
-            int initialDefinitionCount = m_ShortEdgeReplacementPreviewQueuedCount;
-            for (int i = 0; i < m_PreviewNodeMergeCandidates.Count; i++)
-            {
-                NodeMergeCandidate mergeCandidate = m_PreviewNodeMergeCandidates[i];
-                if (TryQueueShortEdgeReplacementPreview(mergeCandidate, ref result))
+                if (TryQueueShortEdgeReplacementPreview(candidate, ref result))
                 {
-                    queuedCount++;
-                }
-                else
-                {
-                    degradedCount++;
+                    queued++;
                 }
             }
 
-            int createdDefinitionCount = m_ShortEdgeReplacementPreviewQueuedCount - initialDefinitionCount;
-            Mod.LogDiagnostic($"[IntersectionTool] Short-edge replacement hover preview batch complete reason={reason} queuedCandidates={queuedCount} queuedDefinitions={createdDefinitionCount} totalQueuedDefinitions={m_ShortEdgeReplacementPreviewQueuedCount} degraded={degradedCount} roadNodeMergeApplyCandidates={m_PreviewNodeMergeCandidates.Count}.");
+            Mod.LogDiagnostic($"[IntersectionTool] Short-edge batch={m_PreviewBatch} shown={queued}/{m_PreviewNodeMergeCandidates.Count} definitions={m_ShortEdgeReplacementPreviewQueuedCount} precisePlans={m_ShortEdgeGeometryPlans.Count} approximateReplay={m_UseApproximateShortEdges}.");
         }
 
         private bool TryQueueShortEdgeReplacementPreview(NodeMergeCandidate candidate, ref JobHandle result)
@@ -61,11 +53,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             Entity previewOriginalEdge = candidate.ShortEdge;
             string previewSource = "LiveShortEdge";
             string previewSourceDetail = "no temp short-edge source was requested";
-            Entity continuationPreviewEdge = Entity.Null;
-            string continuationPreviewDetail = "no continuation preview source was requested";
-            bool requiresContinuationPreview = m_PreviewCandidates.Count > 0 &&
-                                               candidate.Mode == NodeMergeMode.SourcePrefabContinuation;
-            if (m_PreviewCandidates.Count > 0)
+            bool mixed = m_PreviewCandidates.Count > 0;
+            if (mixed)
             {
                 if (TryFindPreviewShortEdgeSource(candidate, out Entity tempShortEdge, out previewSourceDetail))
                 {
@@ -76,18 +65,6 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 {
                     Mod.LogDiagnostic($"[IntersectionTool] Short-edge replacement hover preview downgraded: normal split preview is active but no temp short-edge source could be found shortEdge={FormatEntity(candidate.ShortEdge)} removableNode={FormatEntity(candidate.RemovableNode)} targetPrefab={GetPrefabNameFromPrefab(candidate.TargetPrefab)} detail={previewSourceDetail}; road-node merge apply candidate remains queued.");
                     return false;
-                }
-
-                if (requiresContinuationPreview &&
-                    !TryFindPreviewContinuationSource(candidate, out continuationPreviewEdge, out continuationPreviewDetail))
-                {
-                    Mod.LogDiagnostic($"[IntersectionTool] Short-edge replacement hover preview downgraded: normal split preview is active but no temp continuation source could be found shortEdge={FormatEntity(candidate.ShortEdge)} continuation={FormatEntity(candidate.ContinuationEdge)} removableNode={FormatEntity(candidate.RemovableNode)} targetPrefab={GetPrefabNameFromPrefab(candidate.TargetPrefab)} detail={continuationPreviewDetail}; road-node merge apply candidate remains queued.");
-                    return false;
-                }
-
-                if (!requiresContinuationPreview)
-                {
-                    continuationPreviewDetail = $"{candidate.Mode} skips companion source preview; preview intentionally remains the short replacement segment only";
                 }
             }
 
@@ -103,45 +80,162 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            bool queueContinuationPreview = continuationPreviewEdge != Entity.Null;
-            ReplacementDefinitionRequest continuationRequest = default;
-            string continuationBuildDetail = "not queued";
-            if (queueContinuationPreview &&
-                !TryBuildShortEdgeContinuationSourceDefinitionRequest(
-                    candidate,
-                    previewOriginalEdge,
-                    continuationPreviewEdge,
-                    candidate.SourcePrefab,
-                    out continuationRequest,
-                    out continuationBuildDetail))
+            // Start with the original geometry. Only a complete, uniquely owned pair may
+            // be reshaped between vanilla node and edge generation.
+            bool precise = !m_UseApproximateShortEdges && candidate.Mode != NodeMergeMode.ShortEdgeReplacementOnly;
+            bool needsCompanion = mixed && candidate.Mode == NodeMergeMode.SourcePrefabContinuation;
+            ReplacementDefinitionRequest outer = default;
+            ShortEdgePreviewPlan plan = null;
+            string detail = "single segment";
+            if (precise || needsCompanion)
             {
-                Mod.LogDiagnostic($"[IntersectionTool] Short-edge replacement hover preview downgraded: could not build bridged continuation source preview definition before queueing short-edge replacement shortEdgePreview={FormatEntity(previewOriginalEdge)} continuation={FormatEntity(candidate.ContinuationEdge)} continuationPreview={FormatEntity(continuationPreviewEdge)} sourcePrefab={GetPrefabNameFromPrefab(candidate.SourcePrefab)} detail={continuationPreviewDetail} buildDetail={continuationBuildDetail}; road-node merge apply candidate remains queued.");
-                return false;
+                bool built = TryBuildContinuationPreview(candidate, previewOriginalEdge, mixed,
+                    out Entity anchor, out outer, out detail);
+                if (precise && built && ShortEdgePreviewGeometry.TryCreate(
+                        candidate.MergeRequest.MergedCurve, candidate.ExpectedSplitPosition,
+                        candidate.MergeRequest.StartNode == candidate.Node,
+                        request.StartNode == anchor, outer.StartNode == anchor, out ShortEdgePreviewGeometry geometry))
+                {
+                    plan = new ShortEdgePreviewPlan
+                    {
+                        Batch = m_PreviewBatch,
+                        ShortEdge = candidate.ShortEdge,
+                        RemovableNode = candidate.RemovableNode,
+                        Anchor = anchor,
+                        Continuation = candidate.ContinuationEdge,
+                        Pocket = PreviewPart(request),
+                        Outer = PreviewPart(outer),
+                        Geometry = geometry
+                    };
+                }
+                else if (precise)
+                {
+                    Mod.LogDiagnostic($"[IntersectionTool] Short-edge geometry unavailable shortEdge={FormatEntity(candidate.ShortEdge)} mode={candidate.Mode} companion={built} split={candidate.ExpectedSplitPosition:0.###} detail={detail}. Keeping original length.");
+                }
+
+                if (!built && needsCompanion)
+                {
+                    Mod.LogDiagnostic($"[IntersectionTool] Missing mixed source companion shortEdge={FormatEntity(candidate.ShortEdge)} detail={detail}. Apply candidate retained.");
+                    return false;
+                }
             }
 
             request.PreviewOnly = true;
-            if (queueContinuationPreview)
-            {
-                continuationRequest.PreviewOnly = true;
-            }
-
-            JobHandle createDefinitionJobHandle = ScheduleReplacementDefinition(request, result);
-            result = createDefinitionJobHandle;
-
-            int createdDefinitions = 1;
-            if (queueContinuationPreview)
-            {
-                JobHandle continuationDefinitionJobHandle = ScheduleReplacementDefinition(continuationRequest, result);
-                result = continuationDefinitionJobHandle;
-                createdDefinitions++;
-                Mod.LogDiagnostic($"[IntersectionTool] Queued continuation source hover preview definition for short-edge fallback continuation={FormatEntity(candidate.ContinuationEdge)} continuationPreview={FormatEntity(continuationPreviewEdge)} sourcePrefab={GetPrefabNameFromPrefab(candidate.SourcePrefab)} flags={continuationRequest.Flags} continuationComposition=source-definition detail={continuationPreviewDetail} buildDetail={continuationBuildDetail}.");
-            }
-
+            result = ScheduleReplacementDefinition(request, result);
             m_HasReplacementPreviewDefinitions = true;
-            m_HasShortEdgeReplacementPreviewDefinitions = true;
-            m_ShortEdgeReplacementPreviewQueuedCount += createdDefinitions;
+            m_ShortEdgeReplacementPreviewQueuedCount++;
+            if (plan != null || needsCompanion)
+            {
+                outer.PreviewOnly = true;
+                result = ScheduleReplacementDefinition(outer, result);
+                m_ShortEdgeReplacementPreviewQueuedCount++;
+                if (plan != null)
+                {
+                    m_ShortEdgeGeometryPlans.Add(plan);
+                }
+            }
 
-            Mod.LogDiagnostic($"[IntersectionTool] Queued short-edge fallback hover preview definitions shortEdge={FormatEntity(candidate.ShortEdge)} previewOriginal={FormatEntity(previewOriginalEdge)} previewSource={previewSource} removableNode={FormatEntity(candidate.RemovableNode)} continuation={FormatEntity(candidate.ContinuationEdge)} continuationPreview={FormatEntity(continuationPreviewEdge)} farNode={FormatEntity(candidate.FarNode)} sourcePrefab={GetPrefabNameFromPrefab(candidate.SourcePrefab)} targetPrefab={GetPrefabNameFromPrefab(candidate.TargetPrefab)} orientation={(candidate.InvertTarget ? "reversed" : "direct")} shortLength={candidate.ShortEdgeLength:0.##}m continuationLength={candidate.ContinuationEdgeLength:0.##}m mergedLength={candidate.MergedLength:0.##}m expectedSplit={candidate.ExpectedSplitDistance:0.##}m expectedPocket={candidate.ExpectedPocketDistance:0.##}m shortFlags={request.Flags} continuationFlags={(queueContinuationPreview ? continuationRequest.Flags.ToString() : "none")} fixedIndex={request.FixedIndex} randomSeed={request.RandomSeed} createdDefinitions={createdDefinitions} continuationComposition={(queueContinuationPreview ? "source-definition" : "none")} noMergeDefinitions=true noDeleteDefinitions=true noSplitNodePreview=true sourceDetail={previewSourceDetail} continuationDetail={continuationPreviewDetail} continuationBuildDetail={continuationBuildDetail}.");
+            Mod.LogDiagnostic($"[IntersectionTool] Queued short-edge preview batch={m_PreviewBatch} mode={candidate.Mode} shortEdge={FormatEntity(candidate.ShortEdge)} source={previewSource}:{FormatEntity(previewOriginalEdge)} continuation={FormatEntity(candidate.ContinuationEdge)} precise={plan != null} originalLength={candidate.ShortEdgeLength:0.##}m expectedSplit={candidate.ExpectedSplitDistance:0.##}m invert={candidate.InvertTarget} postMergeInvert={candidate.PostMergeInvertTarget} sourceDetail={previewSourceDetail} continuationDetail={detail}.");
+            return true;
+        }
+
+        private static ShortEdgePreviewPart PreviewPart(ReplacementDefinitionRequest request)
+        {
+            return new ShortEdgePreviewPart
+            {
+                Source = request.OriginalEdge,
+                Prefab = request.Prefab,
+                Start = request.StartNode,
+                End = request.EndNode
+            };
+        }
+
+        private bool MatchesGeneratedPart(ShortEdgePreviewPart part, Edge edge, Entity prefab, Entity middle, Entity anchor)
+        {
+            // Generated temp edges may have no original. Check both oriented endpoints
+            // so the two halves of a balanced pair cannot be confused.
+            return prefab == part.Prefab && (part.Start == anchor
+                ? edge.m_Start == middle && TempEntityHelpers.IsSameOrTempOriginal(EntityManager, edge.m_End, part.End)
+                : edge.m_End == middle && TempEntityHelpers.IsSameOrTempOriginal(EntityManager, edge.m_Start, part.Start));
+        }
+
+        private bool VerifyShortEdgePreviewGeometry(ref JobHandle result)
+        {
+            if (m_ShortEdgeGeometryPlans.Count == 0)
+            {
+                return true;
+            }
+
+            int elapsed = UnityEngine.Time.frameCount - m_NormalReplacementPreviewCompletedFrame;
+            using (NativeArray<Entity> edges = m_TempPreviewEdgeQuery.ToEntityArray(Allocator.Temp))
+            {
+                foreach (ShortEdgePreviewPlan plan in m_ShortEdgeGeometryPlans)
+                {
+                    float positionError = float.PositiveInfinity;
+                    float pocketError = float.PositiveInfinity;
+                    float outerError = float.PositiveInfinity;
+                    if (plan.AdjustedNode != Entity.Null &&
+                        EntityManager.TryGetComponent(plan.AdjustedNode, out Temp temp) &&
+                        TempEntityHelpers.IsUsableTemp(temp) && temp.m_Original == plan.Anchor &&
+                        !EntityManager.HasComponent<Deleted>(plan.AdjustedNode) &&
+                        EntityManager.TryGetComponent(plan.AdjustedNode, out Node node))
+                    {
+                        positionError = math.distance(node.m_Position, plan.Geometry.Split);
+                        for (int i = 0; i < edges.Length; i++)
+                        {
+                            Entity entity = edges[i];
+                            Edge edge = EntityManager.GetComponentData<Edge>(entity);
+                            if (edge.m_Start != plan.AdjustedNode && edge.m_End != plan.AdjustedNode)
+                            {
+                                continue;
+                            }
+
+                            Temp edgeTemp = EntityManager.GetComponentData<Temp>(entity);
+                            if (!TempEntityHelpers.IsUsableTemp(edgeTemp))
+                            {
+                                continue;
+                            }
+
+                            Entity prefab = EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
+                            float length = GetCurveLength(EntityManager.GetComponentData<Curve>(entity));
+                            if (MatchesGeneratedPart(plan.Pocket, edge, prefab, plan.AdjustedNode, plan.Anchor))
+                            {
+                                pocketError = math.abs(length - plan.Geometry.PocketLength);
+                            }
+                            else if (MatchesGeneratedPart(plan.Outer, edge, prefab, plan.AdjustedNode, plan.Anchor))
+                            {
+                                outerError = math.abs(length - plan.Geometry.OuterLength);
+                            }
+                        }
+                    }
+
+                    bool verified = positionError <= PreviewGeometryTolerance &&
+                                    pocketError <= PreviewGeometryTolerance && outerError <= PreviewGeometryTolerance;
+                    if (!verified && elapsed < MaxReplacementPreviewWaitFrames)
+                    {
+                        return false;
+                    }
+
+                    Mod.LogDiagnostic($"[IntersectionTool] Short-edge preview check batch={plan.Batch} edge={FormatEntity(plan.ShortEdge)} adjustedNode={FormatEntity(plan.AdjustedNode)} verified={verified} elapsed={elapsed} positionError={positionError:0.##}m pocketError={pocketError:0.##}m outerError={outerError:0.##}m.");
+                    if (!verified)
+                    {
+                        // Never append a second replacement to a dirty graph. Replay the
+                        // validated splits once, leaving the captured apply candidates intact.
+                        applyMode = ApplyMode.Clear;
+                        result = DestroyToolDefinitions(result);
+                        ResetVisualBatch();
+                        m_UseApproximateShortEdges = true;
+                        foreach (SplitCandidate split in m_PreviewCandidates)
+                        {
+                            result = ScheduleSplitDefinition(CapturedSplitRequest(split), result);
+                        }
+
+                        Mod.LogDiagnostic($"[IntersectionTool] Rebuilding original-length hover preview node={FormatEntity(m_PreviewIntersection)} batch={m_PreviewBatch} candidatesRetained={m_PreviewEdgeCount}.");
+                        return false;
+                    }
+                }
+            }
+
             return true;
         }
 
@@ -176,106 +270,48 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 out detail);
         }
 
-        private bool TryFindPreviewContinuationSource(
-            NodeMergeCandidate candidate,
-            out Entity previewEdge,
-            out string detail)
-        {
-            if (TryFindPreviewSourceEdge(
-                candidate.ContinuationEdge,
-                candidate.SourcePrefab,
-                "continuation",
-                out previewEdge,
-                out detail))
-            {
-                return true;
-            }
-
-            string tempDetail = detail;
-            previewEdge = Entity.Null;
-            if (!EntityManager.Exists(candidate.ContinuationEdge) ||
-                !EntityManager.TryGetComponent(candidate.ContinuationEdge, out Curve continuationCurve) ||
-                !EntityManager.TryGetComponent(candidate.ContinuationEdge, out PrefabRef continuationPrefab) ||
-                continuationPrefab.m_Prefab != candidate.SourcePrefab)
-            {
-                detail = $"{tempDetail}; liveContinuationSourceFallback=unavailable liveExists={EntityManager.Exists(candidate.ContinuationEdge)} livePrefab={GetPrefabName(candidate.ContinuationEdge)} expectedSourcePrefab={GetPrefabNameFromPrefab(candidate.SourcePrefab)}";
-                return false;
-            }
-
-            previewEdge = candidate.ContinuationEdge;
-            float continuationLength = continuationCurve.m_Length > 0.01f
-                ? continuationCurve.m_Length
-                : MathUtils.Length(continuationCurve.m_Bezier);
-            detail = $"{tempDetail}; liveContinuationSourceFallback=using-live-continuation-source-recreate liveContinuation={FormatEntity(candidate.ContinuationEdge)} liveLength={continuationLength:0.##}m livePrefab={GetPrefabNameFromPrefab(continuationPrefab.m_Prefab)}";
-            return true;
-        }
-
-        private bool TryBuildShortEdgeContinuationSourceDefinitionRequest(
-            NodeMergeCandidate candidate,
-            Entity previewShortEdge,
-            Entity continuationPreviewEdge,
-            Entity sourcePrefab,
-            out ReplacementDefinitionRequest request,
-            out string detail)
+        private bool TryBuildContinuationPreview(
+            NodeMergeCandidate candidate, Entity previewShortEdge, bool mixed,
+            out Entity anchor, out ReplacementDefinitionRequest request, out string detail)
         {
             request = default;
-            detail = string.Empty;
-
-            if (continuationPreviewEdge != candidate.ContinuationEdge)
+            if (!TryGetPreviewShortEdgeRemovableNode(candidate, previewShortEdge, out anchor, out detail))
             {
-                bool built = TryBuildPreviewSourceDefinitionRequest(continuationPreviewEdge, sourcePrefab, out request);
-                detail = built
-                    ? $"mode=temp-continuation-source previewShortEdge={FormatEntity(previewShortEdge)} continuationPreview={FormatEntity(continuationPreviewEdge)}"
-                    : $"mode=temp-continuation-source failed previewShortEdge={FormatEntity(previewShortEdge)} continuationPreview={FormatEntity(continuationPreviewEdge)}";
-                return built;
-            }
-
-            if (!TryGetPreviewShortEdgeRemovableNode(candidate, previewShortEdge, out Entity previewRemovableNode, out string removableDetail))
-            {
-                detail = $"mode=live-continuation-bridged failedToFindPreviewRemovableNode previewShortEdge={FormatEntity(previewShortEdge)} {removableDetail}";
                 return false;
             }
 
-            if (!EntityManager.TryGetComponent(candidate.ContinuationEdge, out Edge continuationEdge) ||
-                !EntityManager.TryGetComponent(candidate.ContinuationEdge, out Curve continuationCurve))
+            // Balanced merges preserve the opposite target on the far side.
+            Entity prefab = candidate.MergeRequest.Prefab;
+            Entity source = candidate.ContinuationEdge;
+            if (mixed && TryFindPreviewSourceEdge(source, prefab, "continuation", out Entity temp, out _))
             {
-                detail = $"mode=live-continuation-bridged missing continuation Edge/Curve continuation={FormatEntity(candidate.ContinuationEdge)} {removableDetail}";
+                source = temp;
+            }
+
+            if (!EntityManager.TryGetComponent(source, out Edge edge) ||
+                !EntityManager.TryGetComponent(source, out Curve curve) ||
+                !EntityManager.TryGetComponent(source, out PrefabRef prefabRef) ||
+                prefabRef.m_Prefab != prefab || EntityManager.HasComponent<Owner>(source) ||
+                EntityManager.HasComponent<Deleted>(source))
+            {
+                detail = $"invalid continuation={FormatEntity(source)} expectedPrefab={FormatEntity(prefab)}";
                 return false;
             }
 
-            Entity startNode = continuationEdge.m_Start;
-            Entity endNode = continuationEdge.m_End;
-            bool replacedStart = continuationEdge.m_Start == candidate.RemovableNode;
-            bool replacedEnd = continuationEdge.m_End == candidate.RemovableNode;
-            if (replacedStart)
+            bool start = TempEntityHelpers.IsSameOrTempOriginal(EntityManager, edge.m_Start, candidate.RemovableNode);
+            bool end = TempEntityHelpers.IsSameOrTempOriginal(EntityManager, edge.m_End, candidate.RemovableNode);
+            if (start == end || !TempEntityHelpers.IsSameOrTempOriginal(
+                    EntityManager, start ? edge.m_End : edge.m_Start, candidate.FarNode))
             {
-                startNode = previewRemovableNode;
-            }
-            else if (replacedEnd)
-            {
-                endNode = previewRemovableNode;
-            }
-            else
-            {
-                detail = $"mode=live-continuation-bridged continuation does not touch removable node continuation={FormatEntity(candidate.ContinuationEdge)} start={FormatEntity(continuationEdge.m_Start)} end={FormatEntity(continuationEdge.m_End)} removableNode={FormatEntity(candidate.RemovableNode)} {removableDetail}";
+                detail = $"ambiguous continuation={FormatEntity(source)} removable={FormatEntity(candidate.RemovableNode)} far={FormatEntity(candidate.FarNode)}";
                 return false;
             }
 
-            if (!TryBuildPreviewSourceDefinitionRequest(
-                    candidate.ContinuationEdge,
-                    sourcePrefab,
-                    startNode,
-                    endNode,
-                    continuationCurve.m_Bezier,
-                    continuationCurve.m_Length,
-                    out request))
-            {
-                detail = $"mode=live-continuation-bridged failedToBuildSourceDefinition continuation={FormatEntity(candidate.ContinuationEdge)} previewRemovableNode={FormatEntity(previewRemovableNode)} replacedSide={(replacedStart ? "start" : "end")} {removableDetail}";
-                return false;
-            }
-
-            detail = $"mode=live-continuation-bridged continuation={FormatEntity(candidate.ContinuationEdge)} previewShortEdge={FormatEntity(previewShortEdge)} previewRemovableNode={FormatEntity(previewRemovableNode)} replacedSide={(replacedStart ? "start" : "end")} startNode={FormatEntity(startNode)} endNode={FormatEntity(endNode)} {removableDetail}";
-            return true;
+            // A live continuation must use the same temp anchor as the short definition.
+            detail = $"source={FormatEntity(source)} live={source == candidate.ContinuationEdge} anchor={FormatEntity(anchor)} start={start}";
+            return TryBuildPreviewSourceDefinitionRequest(source, prefab,
+                start ? anchor : edge.m_Start, end ? anchor : edge.m_End,
+                curve.m_Bezier, curve.m_Length, out request);
         }
 
         private bool TryGetPreviewShortEdgeRemovableNode(
@@ -301,6 +337,13 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
+            if (!TempEntityHelpers.IsSameOrTempOriginal(EntityManager,
+                    startMatches ? previewEdge.m_End : previewEdge.m_Start, candidate.Node))
+            {
+                detail = $"short edge no longer touches the intersection node={FormatEntity(candidate.Node)}";
+                return false;
+            }
+
             previewRemovableNode = startMatches ? previewEdge.m_Start : previewEdge.m_End;
             detail = $"previewRemovableNode={FormatEntity(previewRemovableNode)} previewShortStart={FormatEntity(previewEdge.m_Start)} previewShortEnd={FormatEntity(previewEdge.m_End)} removableSide={(startMatches ? "start" : "end")}";
             return true;
@@ -323,9 +366,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 return false;
             }
 
-            float expectedLength = sourceCurve.m_Length > 0.01f
-                ? sourceCurve.m_Length
-                : MathUtils.Length(sourceCurve.m_Bezier);
+            float expectedLength = GetCurveLength(sourceCurve);
             return TryFindTempPreviewSourceEdge(
                 sourceEdge,
                 sourceEdgeData,

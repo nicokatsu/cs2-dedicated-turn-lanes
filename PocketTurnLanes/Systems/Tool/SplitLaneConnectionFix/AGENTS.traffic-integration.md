@@ -11,3 +11,9 @@ Use `TrafficApi` for reflected component/buffer access, including generic method
 ## Migration and validation
 
 Traffic 0.2.12.1 can leave first-load migration pending while its query is empty. On an eligible empty center node, create an empty `ModifiedLaneConnections` buffer with `ModifiedConnections` and wait for migration to consume it before persistent writes. A fixed frame delay cannot prove migration ran. [System registration](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Mod.cs) · [migration](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Systems/Serialization/TrafficDataMigrationSystem.cs).
+
+Reconstruct Traffic's owner-node edge/composition map, check source and target lane indices and methods, then refresh composition lane/carriageway maps before writing. Log invalid-entry reasons and counts. [Load validation](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Systems/Serialization/TrafficDataMigrationSystem.ValidateLoadedDataJob.cs) · [synchronization](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Systems/LaneConnections/SyncCustomLaneConnectionsSystem.cs).
+
+Use `TrafficLoadValidationStats` for bounded samples and `passed`, `partial` or `failed` results. Live owner-node traversal and mutation-facing sanitization belong to the repair system.
+
+The 1.7 compatibility reference is Traffic 0.2.14. Recheck reflected fields, load validation and update order against the pinned implementation when changing dependencies. [Upstream comparison](https://github.com/krzychu124/Traffic/compare/43f5ee1102865d0eabed2a2a71762ae98341190f...d5a5800500086d731e9ca568290384a30b284ebf) · [lane generation](https://github.com/krzychu124/Traffic/blob/d5a5800500086d731e9ca568290384a30b284ebf/Code/Systems/Traffic_LaneSystem.cs).
