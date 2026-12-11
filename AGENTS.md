@@ -1,8 +1,10 @@
 # Dedicated Turn Lanes
 
+`main` is the only long-lived branch. For non-trivial work, track an issue and use a short-lived branch and pull request in the primary checkout. Merge only with explicit approval, then verify the merge and remove the task branch.
+
 ## Build and navigate
 
-From the repository root, build with `dotnet build .\PocketTurnLanes.sln -c Release /p:ModChannel=Dev`. Use `Dev` on `dev`, `Alpha` for tester builds and `Stable` on `master`. The default channel is Stable. A normal build deploys the selected channel to the local Mods directory and removes the other local channels. Keep `CleanOtherModChannels=true` for normal use.
+From the repository root, build with `dotnet build .\PocketTurnLanes.sln -c Release /p:ModChannel=Dev`. Select `ModChannel` independently of the Git branch. Use `Dev` for local development, `Alpha` for testers and `Stable` (the default) for public releases. A normal build deploys the selected channel to the local Mods directory and removes the other local channels. Keep `CleanOtherModChannels=true` for normal use.
 
 From `PocketTurnLanes/UI` run `npm run build`, `npm run build:alpha` or `npm run build:dev` for the corresponding frontend. Let the user launch the game and perform in-game checks.
 
@@ -18,4 +20,6 @@ Publishing requires an explicit request for the intended channel and action. Ver
 
 For modding references, [Cities2-MCP](https://github.com/mayor-modder/Cities2-MCP/tree/7a5ca2fa2549d6c9a6245158b64f6f26e8219c50) is an optional source (v0.1.9). Check game APIs against the target game version.
 
-Use the previous same-channel Git tag to review the changes included in `PublishConfiguration.*.xml`'s `ChangeLog`. After publishing, commit the released configuration and assets and push an annotated channel/version tag such as `alpha-v0.1.1`.
+When the channel has a previous release, use `git log` and `git diff` from its actual release commit to verify the `ChangeLog` in `PublishConfiguration.*.xml`. For the first Alpha update after 0.2.1, use commit `21448ff`.
+
+After a successful mod publication, commit the exact published configuration, metadata and assets. Create one GitHub Release per channel and version at that commit using the verified changelog as the release notes. Check for an existing release before retrying. Let GitHub create the tag automatically when publishing the release. Keep historical tags intact.
