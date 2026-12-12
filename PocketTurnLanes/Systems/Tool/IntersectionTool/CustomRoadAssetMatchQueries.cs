@@ -16,40 +16,40 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
 
         internal string GetCustomRoadAssetMatchStateJson()
         {
-            int cleaned = CleanInvalidCustomRoadAssetMatches("state-read");
-            return BuildCustomRoadAssetMatchStateJson("state", cleaned, string.Empty);
+            return BuildCustomRoadAssetMatchStateJson("state", string.Empty, "state-read", out _);
         }
 
-        internal string SearchCustomRoadAssetSourcesJson(string query)
+        internal (string Result, string State) SearchCustomRoadAssetSourcesJson(string query)
         {
-            int cleaned = CleanInvalidCustomRoadAssetMatches("source-search");
             List<RoadAssetPrefabOption> options = new List<RoadAssetPrefabOption>();
             m_ReplacementPrefabMatcher?.GetRoadAssetSourceOptions(
                 query,
                 options,
                 MaxCustomRoadAssetDropdownOptions);
+            string state = BuildCustomRoadAssetMatchStateJson("state", string.Empty, "source-search", out int cleaned);
             Mod.LogDiagnostic($"[CustomRoadAssetMatch] Source search query=\"{query ?? string.Empty}\" options={options.Count} cleaned={cleaned} sample={CustomRoadAssetMatchJson.FormatRoadAssetOptionSample(options)}.");
-            return CustomRoadAssetMatchJson.BuildOptionList("source-search", query, options, cleaned, string.Empty);
+            return (CustomRoadAssetMatchJson.BuildOptionList("source-search", query, options, cleaned, string.Empty), state);
         }
 
-        internal string SelectCustomRoadAssetSourceJson(string sourcePrefabName, string sourceFeatureMask)
+        internal (string Result, string State) SelectCustomRoadAssetSourceJson(string sourcePrefabName, string sourceFeatureMask)
         {
             return BuildTargetOptionsJson(sourcePrefabName, sourceFeatureMask, string.Empty, selectingSource: true);
         }
 
-        internal string SearchCustomRoadAssetTargetsJson(string sourcePrefabName, string query, string sourceFeatureMask)
+        internal (string Result, string State) SearchCustomRoadAssetTargetsJson(string sourcePrefabName, string query, string sourceFeatureMask)
         {
             return BuildTargetOptionsJson(sourcePrefabName, sourceFeatureMask, query, selectingSource: false);
         }
 
-        private string BuildTargetOptionsJson(
+        private (string Result, string State) BuildTargetOptionsJson(
             string sourcePrefabName, string sourceFeatureMask, string query, bool selectingSource)
         {
-            int cleaned = CleanInvalidCustomRoadAssetMatches(selectingSource ? "source-select" : "target-search");
             List<RoadAssetPrefabOption> targets = new List<RoadAssetPrefabOption>();
             bool success = TryGetCustomRoadAssetTargetOptions(
                 sourcePrefabName, sourceFeatureMask, query, targets,
                 out RoadAssetPrefabOption sourceOption, out string detail);
+            string state = BuildCustomRoadAssetMatchStateJson(
+                "state", string.Empty, selectingSource ? "source-select" : "target-search", out int cleaned);
             if (selectingSource)
             {
                 Mod.LogDiagnostic($"[CustomRoadAssetMatch] Source select sourcePrefab={sourcePrefabName} sourceFeatures={sourceFeatureMask} success={success} source={CustomRoadAssetMatchJson.FormatRoadAssetOption(sourceOption)} targets={targets.Count} cleaned={cleaned} detail={detail} targetSample={CustomRoadAssetMatchJson.FormatRoadAssetOptionSample(targets)}.");
@@ -59,8 +59,8 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 Mod.LogDiagnostic($"[CustomRoadAssetMatch] Target search sourcePrefab={sourcePrefabName} query=\"{query ?? string.Empty}\" sourceFeatures={sourceFeatureMask} success={success} source={CustomRoadAssetMatchJson.FormatRoadAssetOption(sourceOption)} targets={targets.Count} cleaned={cleaned} detail={detail} targetSample={CustomRoadAssetMatchJson.FormatRoadAssetOptionSample(targets)}.");
             }
 
-            return CustomRoadAssetMatchJson.BuildSourceSelection(
-                sourcePrefabName, success, sourceOption, targets, cleaned, detail);
+            return (CustomRoadAssetMatchJson.BuildSourceSelection(
+                sourcePrefabName, success, sourceOption, targets, cleaned, detail), state);
         }
 
         private bool TryGetCustomRoadAssetTargetOptions(
@@ -107,16 +107,15 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             string sourceFeatureMask,
             string targetPrefabName)
         {
-            int cleaned = CleanInvalidCustomRoadAssetMatches("set-before");
             CustomRoadAssetMatchRuleStore store = Mod.CustomRoadAssetMatchRules;
             if (store == null || m_ReplacementPrefabMatcher == null)
             {
-                return BuildCustomRoadAssetMatchStateJson("set", cleaned, "rule-store-or-matcher-unavailable");
+                return BuildCustomRoadAssetMatchStateJson("set", "rule-store-or-matcher-unavailable", "set", out _);
             }
 
             if (!CustomRoadAssetSourceFeatureUtility.TryParse(sourceFeatureMask, out CustomRoadAssetSourceFeatures sourceFeatures))
             {
-                return BuildCustomRoadAssetMatchStateJson("set", cleaned, $"invalid-source-features {sourceFeatureMask}");
+                return BuildCustomRoadAssetMatchStateJson("set", $"invalid-source-features {sourceFeatureMask}", "set", out _);
             }
 
             if (!m_ReplacementPrefabMatcher.IsValidCustomRoadAssetMatch(
@@ -126,21 +125,15 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                     out string validationDetail))
             {
                 Mod.LogEssential($"[CustomRoadAssetMatch] Set rejected sourcePrefab={sourcePrefabName} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} targetPrefab={targetPrefabName} validation={validationDetail}.");
-                return BuildCustomRoadAssetMatchStateJson("set", cleaned, $"invalid-rule {validationDetail}");
+                return BuildCustomRoadAssetMatchStateJson("set", $"invalid-rule {validationDetail}", "set", out _);
             }
 
-            if (!store.SetRule(sourcePrefabName, sourceFeatures, targetPrefabName, out string setDetail))
-            {
-                return BuildCustomRoadAssetMatchStateJson("set", cleaned, setDetail);
-            }
-
-            int cleanedAfter = CleanInvalidCustomRoadAssetMatches("set-after");
-            return BuildCustomRoadAssetMatchStateJson("set", cleaned + cleanedAfter, setDetail);
+            store.SetRule(sourcePrefabName, sourceFeatures, targetPrefabName, out string setDetail);
+            return BuildCustomRoadAssetMatchStateJson("set", setDetail, "set", out _);
         }
 
         internal string DeleteCustomRoadAssetMatchJson(string sourcePrefabName, string sourceFeatureMask)
         {
-            int cleaned = CleanInvalidCustomRoadAssetMatches("delete-before");
             CustomRoadAssetMatchRuleStore store = Mod.CustomRoadAssetMatchRules;
             string detail = "rule-store-unavailable";
             CustomRoadAssetSourceFeatures sourceFeatures = CustomRoadAssetSourceFeatures.None;
@@ -153,38 +146,17 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 store.DeleteRule(sourcePrefabName, sourceFeatures, out detail);
             }
 
-            int cleanedAfter = CleanInvalidCustomRoadAssetMatches("delete-after");
-            return BuildCustomRoadAssetMatchStateJson("delete", cleaned + cleanedAfter, detail);
-        }
-
-        private int CleanInvalidCustomRoadAssetMatches(string reason)
-        {
-            CustomRoadAssetMatchRuleStore store = Mod.CustomRoadAssetMatchRules;
-            if (store == null || m_ReplacementPrefabMatcher == null)
-            {
-                return 0;
-            }
-
-            int canonicalized = store.CanonicalizeMandatorySourceFeatures(
-                m_ReplacementPrefabMatcher.TryGetMandatoryCustomRoadAssetSourceFeatures,
-                reason);
-            int removed = store.CleanInvalidRules(
-                m_ReplacementPrefabMatcher.CanKeepStoredRoadAssetMatch,
-                reason);
-            return canonicalized + removed;
+            return BuildCustomRoadAssetMatchStateJson("delete", detail, "delete", out _);
         }
 
         private string BuildCustomRoadAssetMatchStateJson(
-            string action,
-            int cleaned,
-            string message)
+            string action, string message, string reason, out int cleaned)
         {
-            return CustomRoadAssetMatchJson.BuildState(
-                m_ReplacementPrefabMatcher,
-                Mod.CustomRoadAssetMatchRules?.GetSnapshot(),
-                action,
-                cleaned,
-                message);
+            cleaned = 0;
+            CustomRoadAssetMatchRuleStore store = Mod.CustomRoadAssetMatchRules;
+            var visible = m_ReplacementPrefabMatcher == null ? null :
+                store?.Refresh(m_ReplacementPrefabMatcher.ValidateStoredRoadAssetMatch, reason, out cleaned);
+            return CustomRoadAssetMatchJson.BuildState(m_ReplacementPrefabMatcher, visible, action, cleaned, message);
         }
 
     }

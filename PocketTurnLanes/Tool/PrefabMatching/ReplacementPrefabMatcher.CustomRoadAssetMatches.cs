@@ -131,26 +131,58 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             return true;
         }
 
-        internal bool CanKeepStoredRoadAssetMatch(
-            string sourcePrefabName,
-            CustomRoadAssetSourceFeatures sourceFeatures,
-            string targetPrefabName,
-            out string detail)
+        internal StoredMatchValidation ValidateStoredRoadAssetMatch(CustomRoadAssetMatchRule rule)
         {
+            if (!TryFindRoadPrefabByName(rule.SourcePrefabName, out Entity source))
+            {
+                return new StoredMatchValidation(RoadAssetMatchFailure.SourceMissing);
+            }
+
+            if (!EntityManager.HasComponent<NetData>(source) ||
+                !TryGetDefaultRoadLaneProfile(source, out RoadLaneProfile profile))
+            {
+                return new StoredMatchValidation(RoadAssetMatchFailure.SourceDataMissing);
+            }
+
+            var mandatory = CustomRoadAssetSourceFeatureClassifier.GetMandatoryFeatures(profile);
+            if (!TryFindRoadPrefabByName(rule.TargetPrefabName, out Entity target))
+            {
+                return new StoredMatchValidation(RoadAssetMatchFailure.TargetMissing, mandatory);
+            }
+
+            var features = rule.SourceFeatures | mandatory;
+            if (MatchesDefaultRoads(source, features, target, out string detail))
+            {
+                return new StoredMatchValidation(RoadAssetMatchFailure.None, mandatory, detail);
+            }
+
+            // The strict check can fail before it even reaches the target (e.g. no incoming
+            // personal cars). Confirm availability independently before destructive cleanup.
+            ReplacementSearchStats stats = ReplacementSearchStats.Create();
+            RoadAssetMatchFailure exclusion = GetCandidateExclusion(
+                target, source == target, rule.TargetPrefabName, ref stats, out _);
+            if (exclusion != RoadAssetMatchFailure.None)
+            {
+                return new StoredMatchValidation(exclusion, mandatory);
+            }
+
+            if (!TryGetDefaultRoadLaneProfile(target, out _))
+            {
+                return new StoredMatchValidation(RoadAssetMatchFailure.TargetLaneProfileMissing, mandatory);
+            }
+
             // A change to Road Builder's bus restriction setting must not delete a saved preference.
-            return IsValidCustomRoadAssetMatch(sourcePrefabName, sourceFeatures, targetPrefabName, out detail) ||
-                   IsValidCustomRoadAssetMatch(sourcePrefabName, sourceFeatures, targetPrefabName, out detail, structuralCheckOnly: true);
+            bool compatible = MatchesDefaultRoads(source, features, target, out detail, structuralCheckOnly: true);
+            return new StoredMatchValidation(
+                compatible ? RoadAssetMatchFailure.None : RoadAssetMatchFailure.Incompatible, mandatory, detail);
         }
 
         internal bool IsValidCustomRoadAssetMatch(
             string sourcePrefabName,
             CustomRoadAssetSourceFeatures sourceFeatures,
             string targetPrefabName,
-            out string detail,
-            bool structuralCheckOnly = false)
+            out string detail)
         {
-            detail = string.Empty;
-            sourceFeatures = CustomRoadAssetSourceFeatureUtility.Normalize(sourceFeatures);
             if (!TryFindRoadPrefabByName(sourcePrefabName, out Entity sourcePrefab))
             {
                 detail = $"sourceMissing sourcePrefabName={sourcePrefabName}";
@@ -163,6 +195,13 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 return false;
             }
 
+            return MatchesDefaultRoads(sourcePrefab, sourceFeatures, targetPrefab, out detail);
+        }
+
+        private bool MatchesDefaultRoads(
+            Entity sourcePrefab, CustomRoadAssetSourceFeatures sourceFeatures, Entity targetPrefab,
+            out string detail, bool structuralCheckOnly = false)
+        {
             BuildDefaultSourceContexts(sourcePrefab, sourceFeatures, out DefaultSourceContexts contexts, structuralCheckOnly);
             if (TryMatchDefaultTarget(in contexts, targetPrefab, out DefaultTargetValidation validation))
             {
@@ -170,32 +209,8 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 return true;
             }
 
-            detail = $"incompatible sourcePrefabName={sourcePrefabName} sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} targetPrefabName={targetPrefabName} endContext={contexts.HasEnd} endValidation={validation.EndDetail} startContext={contexts.HasStart} startValidation={validation.StartDetail}";
+            detail = $"incompatible sourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(sourceFeatures)} endContext={contexts.HasEnd} endValidation={validation.EndDetail} startContext={contexts.HasStart} startValidation={validation.StartDetail}";
             return false;
-        }
-
-        internal bool TryGetMandatoryCustomRoadAssetSourceFeatures(
-            string sourcePrefabName,
-            out CustomRoadAssetSourceFeatures mandatoryFeatures,
-            out string detail)
-        {
-            mandatoryFeatures = CustomRoadAssetSourceFeatures.None;
-            detail = string.Empty;
-            if (!TryFindRoadPrefabByName(sourcePrefabName, out Entity sourcePrefab))
-            {
-                detail = $"sourceMissing sourcePrefabName={sourcePrefabName}";
-                return false;
-            }
-
-            if (!TryGetDefaultRoadLaneProfile(sourcePrefab, out RoadLaneProfile profile))
-            {
-                detail = $"sourceProfileMissing sourcePrefabName={sourcePrefabName}";
-                return false;
-            }
-
-            mandatoryFeatures = CustomRoadAssetSourceFeatureClassifier.GetMandatoryFeatures(profile);
-            detail = $"sourcePrefabName={sourcePrefabName} mandatorySourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(mandatoryFeatures)} profileMandatorySourceFeatures={CustomRoadAssetSourceFeatureUtility.Format(profile.MandatorySourceFeatures)} independentTram={profile.IndependentTramCounts} publicTransportTram={profile.PublicTransportTramCounts} dedicatedPublicTransport={profile.DedicatedPublicTransportLaneLayout} tramTracks={profile.TramTrackCounts} busLayout={profile.BusLaneLayout} profileSource={profile.Source}";
-            return true;
         }
 
         private CustomRoadAssetSourceFeatures GetAvailableCustomRoadAssetSourceFeatures(
@@ -557,7 +572,10 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             }
 
             rules = m_GetCustomRoadAssetMatchRules(sourcePrefabName, sourceFeatures);
-            return rules != null && rules.Count > 0;
+            // A placed edge can still have a runtime composition while its prefab is loading.
+            return rules != null && rules.Count > 0 &&
+                   m_RoadPrefabQuery.MatchesIgnoreFilter(sourcePrefab) &&
+                   TryGetDefaultRoadLaneProfile(sourcePrefab, out _);
         }
 
         private static CustomRoadAssetSourceFeatures GetSourceFeatures(SourceReplacementContext source)

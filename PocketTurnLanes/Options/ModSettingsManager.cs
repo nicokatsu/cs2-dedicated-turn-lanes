@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Colossal.IO.AssetDatabase;
 using Game.Modding;
 using PocketTurnLanes.Diagnostics;
@@ -42,8 +43,18 @@ namespace PocketTurnLanes.Options
                 ModLogger.LogException(ex, "[Settings] Failed to register or load settings; using in-memory defaults.");
             }
 
-            CustomRoadAssetMatches = new CustomRoadAssetMatchRuleStore(Settings);
+            CustomRoadAssetMatches = new CustomRoadAssetMatchRuleStore(
+                Settings.CustomRoadAssetMatchesJson, SaveRoadAssetMatches, ModLogger.LogEssential);
             ModLogger.LogEssential($"[CustomRoadAssetMatch] Loaded custom road asset match rules count={CustomRoadAssetMatches.Count} settingsAssetName=\"{DedicatedTurnLaneSettings.SettingsAssetName}\".");
+        }
+
+        private void SaveRoadAssetMatches(string json, string reason)
+        {
+            Settings.CustomRoadAssetMatchesJson = json;
+            ModLogger.LogEssential($"[CustomRoadAssetMatch] Rules saved reason={reason} settingsAssetName=\"{DedicatedTurnLaneSettings.SettingsAssetName}\".");
+            AssetDatabase.global.SaveSpecificSetting(DedicatedTurnLaneSettings.SettingsAssetName).ContinueWith(
+                task => ModLogger.LogException(task.Exception, "[CustomRoadAssetMatch] Failed to save custom road asset match rules."),
+                TaskContinuationOptions.OnlyOnFaulted);
         }
 
         public void Dispose()

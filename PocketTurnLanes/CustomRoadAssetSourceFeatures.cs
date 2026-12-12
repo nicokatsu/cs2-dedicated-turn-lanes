@@ -30,6 +30,47 @@ namespace PocketTurnLanes
         public string TargetPrefabName { get; }
     }
 
+    internal enum RoadAssetMatchFailure
+    {
+        None,
+        SourceMissing,
+        SourceDataMissing,
+        TargetMissing,
+        TargetLaneProfileMissing,
+        Locked,
+        NotInPlayset,
+        Discarded,
+        Incompatible
+    }
+
+    internal enum StoredMatchStatus
+    {
+        Unavailable,
+        Valid,
+        Incompatible
+    }
+
+    internal readonly struct StoredMatchValidation
+    {
+        public StoredMatchValidation(
+            RoadAssetMatchFailure failure, CustomRoadAssetSourceFeatures mandatoryFeatures = default, string detail = null)
+        {
+            // Only a definitive rejection can remove a preference from settings.
+            Status = failure switch
+            {
+                RoadAssetMatchFailure.None => StoredMatchStatus.Valid,
+                RoadAssetMatchFailure.Incompatible or RoadAssetMatchFailure.Discarded => StoredMatchStatus.Incompatible,
+                _ => StoredMatchStatus.Unavailable
+            };
+            MandatoryFeatures = mandatoryFeatures;
+            Detail = detail ?? failure.ToString();
+        }
+
+        public StoredMatchStatus Status { get; }
+        public CustomRoadAssetSourceFeatures MandatoryFeatures { get; }
+        public string Detail { get; }
+    }
+
     internal static class CustomRoadAssetSourceFeatureUtility
     {
         private const CustomRoadAssetSourceFeatures SupportedFeatures =

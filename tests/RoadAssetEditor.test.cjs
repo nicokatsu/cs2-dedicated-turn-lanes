@@ -62,7 +62,7 @@ test("editor events make one request each and preserve mandatory features", asyn
     const calls = [];
     const source = road("S", { hasTram: true, hasReverseTargetCandidates: true });
     const target = road("T");
-    const rule = { source, target, sourceFeatureMask: 5 };
+    let rule = { source, target, sourceFeatureMask: 5 };
     const bindings = {
         bindValue: (_, name) => name,
         call: async (_, name, ...args) => {
@@ -90,6 +90,25 @@ test("editor events make one request each and preserve mandatory features", asyn
         ["SelectCustomRoadAssetSource", "S", "5"],
         ["DeleteCustomRoadAssetMatch", "S", "5"],
     ]);
+
+    // A hidden tram-specific rule can temporarily prevent migration of a legacy fallback.
+    // Display the mandatory tram bit, but edit and delete using the persisted key.
+    rule = { source, target, sourceFeatureMask: 0 };
+    render().editRule(rule);
+    assert.equal(render().selectedSourceFeatureMask, 1);
+    await render().selectTarget(road("U"));
+    await render().deleteRule(rule);
+    assert.deepEqual(calls.slice(-3), [
+        ["SelectCustomRoadAssetSource", "S", "1"],
+        ["SetCustomRoadAssetMatch", "S", "U", "0"],
+        ["DeleteCustomRoadAssetMatch", "S", "0"],
+    ]);
+
+    // When only reverse targets are offered, a normalized forward key must not capture a reverse edit.
+    rule = { source: { ...source, hasForwardTargetCandidates: false }, target, sourceFeatureMask: 1 };
+    render().selectSourceFromDropdown(rule.source);
+    await render().selectTarget(road("R"));
+    assert.deepEqual(calls.at(-1), ["SetCustomRoadAssetMatch", "S", "R", "5"]);
 });
 
 function createEditor(bindings) {
