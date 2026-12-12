@@ -222,6 +222,19 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             builder.Append(',');
             JsonStringBuilder.AppendProperty(builder, "displayName", option.DisplayName ?? string.Empty);
             builder.Append(',');
+            if (option.DisplayNameKeys != null && option.DisplayNameKeys.Count > 0)
+            {
+                builder.Append("\"displayNameKeys\":[");
+                for (int i = 0; i < option.DisplayNameKeys.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        builder.Append(',');
+                    }
+                    JsonStringBuilder.AppendString(builder, option.DisplayNameKeys[i]);
+                }
+                builder.Append("],");
+            }
             JsonStringBuilder.AppendProperty(builder, "icon", option.Icon ?? string.Empty);
             builder.Append(',');
             JsonStringBuilder.AppendProperty(builder, "summary", option.Summary ?? string.Empty);

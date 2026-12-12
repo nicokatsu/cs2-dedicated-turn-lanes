@@ -5,7 +5,7 @@ import type {
     RoadAssetOption,
     SourceSelectionResponse,
 } from "./custom-road-asset-match-types";
-import { parseJson, sortRoadAssetOptions } from "./custom-road-asset-match-model";
+import { parseJson } from "./custom-road-asset-match-model";
 
 export const toolEnabledBinding = bindValue<boolean>(__MOD_ID__, "ToolEnabled", false);
 export const customRoadAssetMatchStateBinding = bindValue<string>(__MOD_ID__, "CustomRoadAssetMatchState", "{}");
@@ -21,7 +21,7 @@ export function parseMatchState(responseJson: string): MatchState {
 export async function searchCustomRoadAssetSources(): Promise<RoadAssetOption[]> {
     const responseJson = await call<string>(__MOD_ID__, "SearchCustomRoadAssetSources", "");
     const response = parseJson<OptionListResponse>(responseJson, { items: [] });
-    return sortRoadAssetOptions(response.items ?? []);
+    return response.items ?? [];
 }
 
 export async function selectCustomRoadAssetSource(
@@ -80,9 +80,5 @@ export async function deleteCustomRoadAssetMatch(
 }
 
 function parseSourceSelectionResponse(responseJson: string): SourceSelectionResponse {
-    const response = parseJson<SourceSelectionResponse>(responseJson, { targets: [] });
-    return {
-        ...response,
-        targets: sortRoadAssetOptions(response.targets ?? []),
-    };
+    return parseJson<SourceSelectionResponse>(responseJson, { targets: [] });
 }

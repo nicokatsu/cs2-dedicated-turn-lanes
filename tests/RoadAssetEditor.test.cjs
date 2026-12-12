@@ -25,6 +25,17 @@ function load(name, imports = {}) {
 const model = load("custom-road-asset-match-model");
 const road = (prefabName, props = {}) => ({ prefabName, summary: "", ...props });
 
+test("all panel translation calls have matching English entries and fallbacks", () => {
+    const panel = readFileSync(path.join(ui, "src/custom-road-asset-match-panel.tsx"), "utf8");
+    const english = JSON.parse(readFileSync(path.join(ui, "../L10N/lang/en-US.json"), "utf8"));
+    const calls = [...panel.matchAll(/\bt\(\s*"([^"]+)",\s*"([^"]+)"/g)];
+    assert.ok(calls.length > 0);
+    assert.equal(calls.length, [...panel.matchAll(/\bt\(/g)].length);
+    for (const [, key, text] of calls) {
+        assert.equal(english["{ModId}.UI.CustomRoadAssetMatches." + key], text, key);
+    }
+});
+
 test("mandatory transport, optional and forced reverse, unknown bits and legacy availability", () => {
     for (const hasTram of [false, true]) {
         for (const hasPublicTransport of [false, true]) {
@@ -60,25 +71,7 @@ test("editor events make one request each and preserve mandatory features", asyn
         },
         useValue: name => name === "ToolEnabled" ? true : JSON.stringify({ rules: [rule] }),
     };
-    const api = load("custom-road-asset-match-api", {
-        "./custom-road-asset-match-model": model, "cs2/api": bindings,
-    });
-    // Exercise handlers with retained state. Effects and rendering require the in-game panel.
-    const state = [];
-    let cursor;
-    const { useCustomRoadAssetMatchEditor } = load("use-custom-road-asset-match-editor", {
-        "./custom-road-asset-match-model": model, "./custom-road-asset-match-api": api,
-        "cs2/api": bindings,
-        react: {
-            useMemo: f => f(), useCallback: f => f, useEffect: () => {},
-            useState(initial) {
-                const index = cursor++;
-                if (index === state.length) state.push(initial);
-                return [state[index], value => { state[index] = value; }];
-            },
-        },
-    });
-    const render = () => { cursor = 0; return useCustomRoadAssetMatchEditor(); };
+    const render = createEditor(bindings);
     render().toggleEditing();
     render().selectSourceFromDropdown(source);
     render().setSelectedSourceFeature(1, false);
@@ -97,6 +90,82 @@ test("editor events make one request each and preserve mandatory features", asyn
         ["SelectCustomRoadAssetSource", "S", "5"],
         ["DeleteCustomRoadAssetMatch", "S", "5"],
     ]);
+});
+
+function createEditor(bindings) {
+    const api = load("custom-road-asset-match-api", {
+        "./custom-road-asset-match-model": model, "cs2/api": bindings,
+    });
+    // Keep hook state across renders and run effects after the hook returns.
+    const state = [];
+    const effects = [];
+    let cursor;
+    function useMemo(create, deps) {
+        const index = cursor++;
+        const cached = state[index];
+        if (!cached || deps.some((dep, i) => dep !== cached.deps[i])) {
+            state[index] = { deps, value: create() };
+        }
+        return state[index].value;
+    }
+    const { useCustomRoadAssetMatchEditor } = load("use-custom-road-asset-match-editor", {
+        "./custom-road-asset-match-model": model, "./custom-road-asset-match-api": api,
+        "cs2/api": bindings,
+        react: {
+            useMemo, useCallback: (f, deps) => useMemo(() => f, deps),
+            useEffect: (f, deps) => useMemo(() => effects.push(f), deps),
+            useState(initial) {
+                const index = cursor++;
+                if (index === state.length) state.push(initial);
+                return [state[index], value => { state[index] = value; }];
+            },
+        },
+    });
+    return localization => {
+        cursor = 0;
+        const result = useCustomRoadAssetMatchEditor(localization);
+        for (const effect of effects.splice(0)) effect();
+        return result;
+    };
+}
+
+test("language changes refresh selected roads, lists and rules without new requests", async () => {
+    const source = road("S", { displayNameKeys: ["S", "alias"], hasTram: true });
+    const target = road("T", { displayNameKeys: ["T"] });
+    const other = road("Other", { displayName: "Mid" });
+    const rules = [{ source, target, sourceFeatureMask: 1 }, { source: other, target }];
+    const calls = [];
+    const render = createEditor({
+        bindValue: (_, name) => name,
+        useValue: name => name === "ToolEnabled" ? true : JSON.stringify({ rules }),
+        call: async (_, name) => {
+            calls.push(name);
+            return JSON.stringify({ items: [source, other], targets: [other, target] });
+        },
+    });
+    const first = { translate: key => ({ S: "A", alias: "B", T: "Z" })[key] };
+    const second = { translate: key => ({ S: " ", alias: "Z", T: "A" })[key] };
+    render(first).toggleEditing();
+    await new Promise(setImmediate);
+    const opened = render(first);
+    opened.selectSourceFromDropdown(opened.sourceOptions[0]);
+    await new Promise(setImmediate);
+    const before = render(first);
+    const after = render(second);
+    const names = list => list.map(model.getOptionName);
+    assert.deepEqual(names(before.sourceOptions), ["A", "Mid"]);
+    assert.deepEqual(names(before.targetOptions), ["Mid", "Z"]);
+    assert.deepEqual(names(after.sourceOptions), ["Mid", "Z"]);
+    assert.deepEqual(names(after.targetOptions), ["A", "Mid"]);
+    assert.deepEqual(after.sortedRules.map(r => r.source.prefabName), ["Other", "S"]);
+    assert.equal(after.sortedRules[1].target.displayName, "A");
+    assert.equal(after.selectedSource.displayName, "Z");
+    assert.equal(after.selectedTarget.displayName, "A");
+    assert.equal(after.selectedSourceFeatureMask, 1);
+    assert.equal(after.editing, true);
+    assert.equal(render({ translate: () => null }).selectedSource.displayName, "S");
+    assert.equal(render(first).selectedSource.displayName, "A");
+    assert.deepEqual(calls, ["SearchCustomRoadAssetSources", "SelectCustomRoadAssetSource"]);
 });
 
 test("rule lookup, legacy flags, feature ordering and independent option sorting", () => {
@@ -119,7 +188,7 @@ test("rule lookup, legacy flags, feature ordering and independent option sorting
     assert.equal(items[0].prefabName, "Unknown");
 });
 
-test("binding names, parameter order, response sorting and invalid JSON fallback", async () => {
+test("bindings preserve raw order for localized sorting, parameter order and invalid JSON fallback", async () => {
     const calls = [];
     const api = load("custom-road-asset-match-api", {
         "./custom-road-asset-match-model": model,
@@ -138,9 +207,9 @@ test("binding names, parameter order, response sorting and invalid JSON fallback
     assert.deepEqual(api.toolEnabledBinding, [id, "ToolEnabled", false]);
     assert.deepEqual(api.customRoadAssetMatchStateBinding, [id, "CustomRoadAssetMatchState", "{}"]);
     const source = road("S");
-    assert.equal((await api.searchCustomRoadAssetSources())[0].prefabName, "A");
-    assert.equal((await api.selectCustomRoadAssetSource(source, 5)).targets[0].prefabName, "A");
-    assert.equal((await api.searchCustomRoadAssetTargets(source, 5))[0].prefabName, "A");
+    assert.equal((await api.searchCustomRoadAssetSources())[0].prefabName, "B");
+    assert.equal((await api.selectCustomRoadAssetSource(source, 5)).targets[0].prefabName, "B");
+    assert.equal((await api.searchCustomRoadAssetTargets(source, 5))[0].prefabName, "B");
     assert.deepEqual(await api.setCustomRoadAssetMatch(source, road("T"), 5), { rules: [] });
     assert.deepEqual(await api.deleteCustomRoadAssetMatch(source, 5), { rules: [] });
     api.toggleTool();

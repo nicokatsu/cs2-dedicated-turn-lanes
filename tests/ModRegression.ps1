@@ -213,3 +213,5 @@ $connectors[0] = Connector 10 1 2
 $connectors[1] = Connector 11 1 2
 Check ($validator.TryValidate($mappings, 65535, [ref]$existing, [ref]$missing, [ref]$reason) -and
        $existing -eq 2 -and $missing -eq 0) 'Existing keys count once and require no new endpoints or clones'
+
+& "$PSScriptRoot\Localization.ps1" -Mod $mod

@@ -28,13 +28,13 @@ import type { PanelProps } from "./custom-road-asset-match-types";
 import styles from "./custom-road-asset-match-panel.module.scss";
 
 export function CustomRoadAssetMatchPanel({ vanilla }: PanelProps): JSX.Element | null {
+    const localization = useLocalization();
     const {
         toolEnabled, editing, sortedRules, sourceOptions, targetOptions,
         selectedSource, selectedSourceFeatureMask, selectedTarget,
         toggleEditing, selectSourceFromDropdown, setSelectedSourceFeature,
         selectTarget, editRule, deleteRule,
-    } = useCustomRoadAssetMatchEditor();
-    const localization = useLocalization();
+    } = useCustomRoadAssetMatchEditor(localization);
     const t = useCallback((id: string, fallback: string) => {
         return localization.translate(`${__MOD_ID__}.UI.CustomRoadAssetMatches.${id}`, fallback) ?? fallback;
     }, [localization]);

@@ -1,3 +1,4 @@
+import type { Localization } from "cs2/l10n";
 import type { RoadAssetOption, RoadAssetRule } from "./custom-road-asset-match-types";
 
 export const sourceFeatureMasks = {
@@ -41,6 +42,22 @@ export function findRuleForSource(
 
 export function getOptionName(option: RoadAssetOption): string {
     return option.displayName || option.prefabName;
+}
+
+export function localizeRoad(option: RoadAssetOption, localization: Localization): RoadAssetOption {
+    if (!option.displayNameKeys?.length) {
+        return option;
+    }
+
+    for (const key of option.displayNameKeys) {
+        const name = localization.translate(key);
+        if (name?.trim() && name !== key) {
+            return name === option.displayName ? option : { ...option, displayName: name };
+        }
+    }
+
+    // A translated name cached in another language may no longer be available.
+    return { ...option, displayName: option.prefabName };
 }
 
 export function sortRoadAssetRules(rules: RoadAssetRule[]): RoadAssetRule[] {
