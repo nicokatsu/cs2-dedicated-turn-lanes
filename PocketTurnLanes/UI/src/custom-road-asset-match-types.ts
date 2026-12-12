@@ -4,6 +4,7 @@ import type { VanillaUiModules } from "./vanilla-ui";
 export type RoadAssetOption = {
     prefabName: string;
     displayName: string;
+    displayNameKeys?: string[];
     icon: string;
     summary: string;
     forwardRoadLanes?: number;

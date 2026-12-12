@@ -1135,10 +1135,12 @@ namespace PocketTurnLanes.Tool.PrefabMatching
                 GetAvailableCustomRoadAssetSourceFeatures(
                     prefabEntity,
                     profile);
+            var (displayName, nameKeys) = GetLocalizedAssetName(prefabBase);
             option = new RoadAssetPrefabOption
             {
                 PrefabName = prefabBase.name,
-                DisplayName = GetLocalizedAssetName(prefabBase),
+                DisplayName = displayName,
+                DisplayNameKeys = nameKeys,
                 Icon = GetRoadAssetIcon(prefabBase),
                 Summary = $"lanes={profile.RoadCounts} width={geometry.m_DefaultWidth:0.##}m content={(isDlc ? "dlc" : "base")} profile={profile.Source}{transitSummary}",
                 ForwardRoadLanes = profile.RoadCounts.Forward,
@@ -1177,50 +1179,48 @@ namespace PocketTurnLanes.Tool.PrefabMatching
             return "Media/Editor/DefaultObject.svg";
         }
 
-        private static string GetLocalizedAssetName(PrefabBase prefabBase)
+        private static (string Name, List<string> Keys) GetLocalizedAssetName(PrefabBase prefabBase)
         {
-            if (prefabBase == null)
-            {
-                return string.Empty;
-            }
-
-            string prefabName = prefabBase.name ?? string.Empty;
-            if (TryGetLocalizedAssetName(prefabName, out string localizedName))
-            {
-                return localizedName;
-            }
-
-            if (prefabBase.asset != null)
-            {
-                if (TryGetLocalizedAssetName(prefabBase.asset.identifier, out localizedName) ||
-                    TryGetLocalizedAssetName(prefabBase.asset.uniqueName, out localizedName) ||
-                    TryGetLocalizedAssetName(prefabBase.asset.name, out localizedName))
-                {
-                    return localizedName;
-                }
-            }
-
-            return prefabName;
-        }
-
-        private static bool TryGetLocalizedAssetName(string assetId, out string localizedName)
-        {
-            localizedName = string.Empty;
-            if (string.IsNullOrWhiteSpace(assetId))
-            {
-                return false;
-            }
-
+            // Keep every candidate so a language switch can resolve a different asset alias.
+            var keys = new List<string>(4);
+            string prefabName = prefabBase.name;
+            AddKey(prefabName);
             try
             {
-                string key = $"Assets.NAME[{assetId}]";
-                return GameManager.instance?.localizationManager?.activeDictionary?.TryGetValue(key, out localizedName) == true &&
-                       !string.IsNullOrWhiteSpace(localizedName);
+                var asset = prefabBase.asset;
+                if (asset != null)
+                {
+                    AddKey(asset.identifier);
+                    AddKey(asset.uniqueName);
+                    AddKey(asset.name);
+                }
+
+                var dictionary = GameManager.instance?.localizationManager?.activeDictionary;
+                foreach (string key in keys)
+                {
+                    if (dictionary?.TryGetValue(key, out string name) == true && !string.IsNullOrWhiteSpace(name))
+                    {
+                        return (name, keys);
+                    }
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                localizedName = string.Empty;
-                return false;
+                Mod.LogException(ex, $"[L10N] Could not resolve road name for prefab={prefabName}. Using prefab name.");
+            }
+            return (prefabName, keys);
+
+            void AddKey(string id)
+            {
+                if (string.IsNullOrWhiteSpace(id))
+                {
+                    return;
+                }
+                string key = $"Assets.NAME[{id}]";
+                if (!keys.Contains(key))
+                {
+                    keys.Add(key);
+                }
             }
         }
 

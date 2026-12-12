@@ -1,9 +1,12 @@
+using System.Collections.Generic;
+
 namespace PocketTurnLanes.Tool.PrefabMatching
 {
     internal struct RoadAssetPrefabOption
     {
         public string PrefabName;
         public string DisplayName;
+        public List<string> DisplayNameKeys;
         public string Icon;
         public string Summary;
         public int ForwardRoadLanes;

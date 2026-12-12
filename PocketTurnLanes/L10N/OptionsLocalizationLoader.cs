@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Colossal.Json;
 using Game.SceneFlow;
@@ -12,11 +13,15 @@ namespace PocketTurnLanes.L10N
     {
         private const string ResourceMarker = ".L10N.lang.";
         private const string ResourceSuffix = ".json";
+        private const string English = "en-US";
 
         public static int LoadFromAssembly(Assembly assembly)
         {
-            int loadedCount = 0;
-            foreach (string resourceName in assembly.GetManifestResourceNames())
+            var loaded = new HashSet<string>(StringComparer.Ordinal);
+            Dictionary<string, string> fallback = null;
+            var manager = GameManager.instance.localizationManager;
+            foreach (string resourceName in assembly.GetManifestResourceNames()
+                         .OrderByDescending(name => GetLocalizationLocaleId(name) == English))
             {
                 string localeId = GetLocalizationLocaleId(resourceName);
                 if (localeId == null)
@@ -24,52 +29,55 @@ namespace PocketTurnLanes.L10N
                     continue;
                 }
 
-                if (TryLoadResource(assembly, resourceName, localeId))
+                try
                 {
-                    loadedCount++;
+                    using Stream stream = assembly.GetManifestResourceStream(resourceName)
+                        ?? throw new InvalidDataException("Missing localization resource stream.");
+                    using var reader = new StreamReader(stream);
+                    var entries = JSON.Load(reader.ReadToEnd()).Make<Dictionary<string, string>>();
+                    var translations = Expand(entries, Mod.ModId, Mod.ModChannel, fallback);
+                    if (localeId == English)
+                    {
+                        fallback = translations;
+                    }
+
+                    manager.AddSource(localeId, new JsonLocalizationSource(translations));
+                    loaded.Add(localeId);
+#if DEBUG
+                    ModLogger.LogEssential($"[L10N] Registered locale={localeId} resource={resourceName} entries={translations.Count}.");
+#endif
+                }
+                catch (Exception ex)
+                {
+                    ModLogger.LogException(ex, $"[L10N] Failed to load locale={localeId} resource={resourceName}.");
                 }
             }
 
-            if (loadedCount == 0)
-            {
-                ModLogger.LogEssential("[Settings] No embedded localization JSON files found under L10N/lang; Options UI may show localization keys.");
-            }
-
-            return loadedCount;
+            var missing = manager.GetSupportedLocales().Except(loaded);
+            ModLogger.LogEssential($"[L10N] Registered {loaded.Count} locales channel={Mod.ModChannel} englishFallback={fallback != null} missing=[{string.Join(", ", missing)}].");
+            return loaded.Count;
         }
 
-        private static bool TryLoadResource(Assembly assembly, string resourceName, string localeId)
+        internal static Dictionary<string, string> Expand(
+            Dictionary<string, string> entries, string modId, string channel, Dictionary<string, string> fallback)
         {
-            try
+            if (entries == null || !entries.TryGetValue("ModName", out string name) || string.IsNullOrWhiteSpace(name))
             {
-                using (Stream stream = assembly.GetManifestResourceStream(resourceName))
+                throw new InvalidDataException("Missing localized ModName.");
+            }
+
+            string displayName = channel == "Stable" ? name : $"{name} {channel}";
+            var translations = fallback == null
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : new Dictionary<string, string>(fallback, StringComparer.Ordinal);
+            foreach (var entry in entries)
+            {
+                if (entry.Key != "ModName" && !string.IsNullOrWhiteSpace(entry.Value))
                 {
-                    if (stream == null)
-                    {
-                        ModLogger.LogEssential($"[Settings] Localization resource stream missing resource={resourceName}.");
-                        return false;
-                    }
-
-                    using (StreamReader reader = new StreamReader(stream))
-                    {
-                        string json = reader.ReadToEnd();
-                        Dictionary<string, string> translations = JSON.Load(json).Make<Dictionary<string, string>>();
-                        if (translations == null)
-                        {
-                            throw new InvalidDataException("Localization JSON did not parse to a string dictionary.");
-                        }
-
-                        GameManager.instance.localizationManager.AddSource(localeId, new JsonLocalizationSource(translations));
-                        ModLogger.LogDiagnostic($"[Settings] Loaded localization locale={localeId} resource={resourceName} entries={translations.Count}.");
-                        return true;
-                    }
+                    translations[entry.Key.Replace("{ModId}", modId)] = entry.Value.Replace("{ModName}", displayName);
                 }
             }
-            catch (Exception ex)
-            {
-                ModLogger.LogException(ex, $"[Settings] Failed to load localization resource={resourceName}.");
-                return false;
-            }
+            return translations;
         }
 
         private static string GetLocalizationLocaleId(string resourceName)

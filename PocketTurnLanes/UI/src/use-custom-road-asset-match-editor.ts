@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useValue } from "cs2/api";
+import type { Localization } from "cs2/l10n";
 import {
     customRoadAssetMatchStateBinding,
     deleteCustomRoadAssetMatch,
@@ -17,23 +18,32 @@ import {
     getRuleSourceFeatureMask,
     hasSourceFeature,
     isSameOption,
+    localizeRoad,
     normalizeSourceFeatureMaskForSource,
+    sortRoadAssetOptions,
     sortRoadAssetRules,
     sourceFeatureMasks,
 } from "./custom-road-asset-match-model";
 import type { RoadAssetOption, RoadAssetRule } from "./custom-road-asset-match-types";
 
-export function useCustomRoadAssetMatchEditor() {
+export function useCustomRoadAssetMatchEditor(localization: Localization) {
     const toolEnabled = useValue(toolEnabledBinding);
     const stateJson = useValue(customRoadAssetMatchStateBinding);
     const rules = useMemo(() => parseMatchState(stateJson).rules ?? [], [stateJson]);
-    const sortedRules = useMemo(() => sortRoadAssetRules(rules), [rules]);
     const [editing, setEditing] = useState(false);
     const [sourceOptions, setSourceOptions] = useState<RoadAssetOption[]>([]);
     const [targetOptions, setTargetOptions] = useState<RoadAssetOption[]>([]);
     const [selectedSource, setSelectedSource] = useState<RoadAssetOption | null>(null);
     const [selectedSourceFeatureMask, setSelectedSourceFeatureMask] = useState(sourceFeatureMasks.none);
     const [selectedTarget, setSelectedTarget] = useState<RoadAssetOption | null>(null);
+
+    // Language changes affect presentation only. Keep requests and rule selection keyed by prefab.
+    const localized = useCallback((road: RoadAssetOption) => localizeRoad(road, localization), [localization]);
+    const sortedSources = useMemo(() => sortRoadAssetOptions(sourceOptions.map(localized)), [sourceOptions, localized]);
+    const sortedTargets = useMemo(() => sortRoadAssetOptions(targetOptions.map(localized)), [targetOptions, localized]);
+    const sortedRules = useMemo(() => sortRoadAssetRules(rules.map(rule => ({
+        ...rule, source: localized(rule.source), target: localized(rule.target),
+    }))), [rules, localized]);
 
     const loadSources = useCallback(async () => {
         setSourceOptions(await searchCustomRoadAssetSources());
@@ -144,8 +154,10 @@ export function useCustomRoadAssetMatchEditor() {
     }, [loadTargets, rules, selectedSource, selectedSourceFeatureMask]);
 
     return {
-        toolEnabled, editing, sortedRules, sourceOptions, targetOptions,
-        selectedSource, selectedSourceFeatureMask, selectedTarget,
+        toolEnabled, editing, sortedRules, sourceOptions: sortedSources, targetOptions: sortedTargets,
+        selectedSource: selectedSource && localized(selectedSource),
+        selectedSourceFeatureMask,
+        selectedTarget: selectedTarget && localized(selectedTarget),
         toggleEditing, selectSourceFromDropdown, setSelectedSourceFeature,
         selectTarget, editRule, deleteRule,
     };

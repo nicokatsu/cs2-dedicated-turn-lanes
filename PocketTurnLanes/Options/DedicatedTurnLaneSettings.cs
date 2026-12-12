@@ -2,6 +2,7 @@ using System.Threading.Tasks;
 using Colossal.IO.AssetDatabase;
 using Game.Modding;
 using Game.Settings;
+using Game.UI.Localization;
 using PocketTurnLanes.Diagnostics;
 using PocketTurnLanes.Tool.Traffic;
 
@@ -26,7 +27,14 @@ namespace PocketTurnLanes.Options
         [SettingsUISection(GeneralTab, TrafficGroup)]
         [SettingsUIValueVersion(typeof(TrafficIntegrationState), nameof(TrafficIntegrationState.GetVersion))]
         [SettingsUIWarning(typeof(TrafficIntegrationState), nameof(TrafficIntegrationState.ShowTrafficMissingWarning))]
-        public string TrafficStatus => TrafficIntegrationState.StatusText;
+        public LocalizedString TrafficStatus
+        {
+            get
+            {
+                var status = TrafficIntegrationState.DetectionStatus;
+                return LocalizedString.IdWithFallback($"{Mod.ModId}.TrafficStatus.{status.Id}", status.Text);
+            }
+        }
 
         [SettingsUISection(GeneralTab, DiagnosticsGroup)]
         [SettingsUISetter(typeof(DedicatedTurnLaneSettings), nameof(OnDiagnosticLoggingChanged))]

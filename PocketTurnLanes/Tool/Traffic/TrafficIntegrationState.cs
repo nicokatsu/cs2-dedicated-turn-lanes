@@ -5,18 +5,11 @@ namespace PocketTurnLanes.Tool.Traffic
         private static TrafficIntegrationStatus s_Status = TrafficIntegrationStatus.NotChecked();
         private static int s_Version;
 
-        public static string StatusText
-        {
-            get
-            {
-                if (!s_Status.DetectionCompleted)
-                {
-                    return "Not checked yet";
-                }
+        internal static (string Id, string Text) DetectionStatus => !s_Status.DetectionCompleted
+            ? ("NotChecked", "Not checked yet")
+            : s_Status.DetectedOnLoad ? ("Detected", "Detected") : ("NotDetected", "Not detected");
 
-                return s_Status.DetectedOnLoad ? "Detected" : "Not detected";
-            }
-        }
+        public static string StatusText => DetectionStatus.Text;
 
         public static int GetVersion()
         {

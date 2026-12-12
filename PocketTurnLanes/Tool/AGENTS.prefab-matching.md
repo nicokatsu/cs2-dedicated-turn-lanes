@@ -10,6 +10,10 @@ Exclude highways using `RoadFlags.UseHighwayRules` on both source and target. In
 
 Skip locked non-source candidates via `UnlockSystem.IsLocked`. An existing source remains eligible as a self-candidate. Verify resulting lane counts when replacing a generated road with its own prefab.
 
+## Road names
+
+Return the current display name for searches and the ordered `Assets.NAME` keys for the editor. Try prefab name, asset identifier, unique name and asset name, skipping blanks and duplicates. Match and persist roads by prefab name only.
+
 ## Transport and upgrades
 
 Preserve directional tram layout using independent tracks, PT+tram lanes and embedded/upgraded tracks. A bus-only lane cannot satisfy a tram requirement. Use placed composition for upgraded roads and test available composition masks. PT layout and lateral offsets affect scoring after orientation. Read effective lane flags and Road Builder transport group options when generated prefab flags omit these semantics.
