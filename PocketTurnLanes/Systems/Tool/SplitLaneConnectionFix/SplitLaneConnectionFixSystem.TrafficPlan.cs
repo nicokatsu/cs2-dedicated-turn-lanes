@@ -147,12 +147,11 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 return false;
             }
 
-            m_KeptTrafficConnections.Clear();
-
-            int removedExisting = 0;
             int preservedExistingForOverlay = 0;
             int preservedUnsafeForOverlay = 0;
             int originalLength = trafficApi.GetBufferLength(modifiedBuffer);
+            var replacedOwners = new List<Entity>(originalLength);
+            var nextSources = new List<object>(originalLength + plan.BySource.Count);
             for (int i = 0; i < originalLength; i++)
             {
                 object existing = trafficApi.GetBufferItem(modifiedBuffer, i);
@@ -175,24 +174,14 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                             ref preservedUnsafeForOverlay);
                     }
 
-                    removedExisting++;
-                    if (modifiedEntity != Entity.Null && EntityManager.Exists(modifiedEntity))
-                    {
-                        AddMarkerIfMissing<Deleted>(modifiedEntity);
-                    }
-
+                    replacedOwners.Add(modifiedEntity);
                     continue;
                 }
 
-                m_KeptTrafficConnections.Add(existing);
+                nextSources.Add(existing);
             }
 
-            trafficApi.ClearBuffer(modifiedBuffer);
-            for (int i = 0; i < m_KeptTrafficConnections.Count; i++)
-            {
-                trafficApi.AddBufferElement(modifiedBuffer, m_KeptTrafficConnections[i]);
-            }
-
+            int keptSources = nextSources.Count;
             List<LaneMapping> mergedMappings = plan.BySource.Values.SelectMany(byTarget => byTarget.Values).ToList();
             int writtenSources = 0;
             int writtenConnections = 0;
@@ -264,13 +253,30 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     }
                 }
 
-                trafficApi.AddBufferElement(modifiedBuffer, trafficApi.CreateModifiedLaneConnection(
+                nextSources.Add(trafficApi.CreateModifiedLaneConnection(
                     pair.Key.LaneIndex,
                     sourceEndpoint.CarriagewayAndGroup,
                     sourceEndpoint.LanePosition,
                     pair.Key.Edge,
                     modifiedConnectionEntity));
                 writtenSources++;
+            }
+
+            // Creating connection owners invalidates ECS buffer handles. Publish the complete
+            // source list through a fresh handle before retiring any previous owners.
+            modifiedBuffer = trafficApi.GetModifiedLaneConnectionsBuffer(EntityManager, request.SplitNode, false);
+            trafficApi.ClearBuffer(modifiedBuffer);
+            foreach (object source in nextSources)
+            {
+                trafficApi.AddBufferElement(modifiedBuffer, source);
+            }
+
+            foreach (Entity previous in replacedOwners)
+            {
+                if (previous != Entity.Null && EntityManager.Exists(previous))
+                {
+                    AddMarkerIfMissing<Deleted>(previous);
+                }
             }
 
             trafficApi.EnsureModifiedConnectionsTag(EntityManager, request.SplitNode);
@@ -289,8 +295,8 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 centerPlan,
                 plan,
                 outerLoadValidationStats,
-                removedExisting,
-                m_KeptTrafficConnections.Count,
+                replacedOwners.Count,
+                keptSources,
                 preservedExistingForOverlay,
                 preservedUnsafeForOverlay,
                 writtenSources,

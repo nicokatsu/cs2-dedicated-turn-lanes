@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Colossal.Entities;
 using Game.Common;
+using Game.Net;
 using PocketTurnLanes.Tool.Traffic;
 using Unity.Entities;
 
@@ -8,6 +11,43 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
 {
     public partial class SplitLaneConnectionFixSystem
     {
+        [System.Diagnostics.Conditional("DEBUG"), System.Diagnostics.Conditional("DEDICATED_TURN_LANES_DEV")]
+        internal void LogSplitTraffic(Entity node, Entity pocket, string stage)
+        {
+            if (!Diagnostics.ModLogger.DiagnosticLoggingEnabled || m_TrafficApi == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!EntityManager.TryGetBuffer(node, true, out DynamicBuffer<ConnectedEdge> edges) ||
+                    edges.Length != 2 || (edges[0].m_Edge != pocket && edges[1].m_Edge != pocket))
+                {
+                    return;
+                }
+
+                Entity outer = edges[0].m_Edge == pocket ? edges[1].m_Edge : edges[0].m_Edge;
+                var saved = new List<TrafficSourceSnapshot>();
+                TryReadTrafficSourceSnapshots(m_TrafficApi, node, s => s.SourceEdge == pocket, null, saved, out _, out string detail);
+                string records = string.Join(", ", saved.Select(s =>
+                    $"{s.SourceLaneIndex}@{FormatEntity(s.ModifiedConnectionEntity)}=" +
+                    (!s.HasGeneratedBuffer ? "missingBuffer" : s.Connections.Length == 0 ? "empty" :
+                        string.Join("+", s.Connections.Select(c => $"{FormatEntity(c.TargetEdge)}:{c.TargetLaneIndex}[{c.Method}]")))));
+
+                CollectEdgeCarLaneEndpoints(pocket, node, EndpointRole.SourceEndAtNode, m_ReverseSourceLanes);
+                CollectEdgeCarLaneEndpoints(outer, node, EndpointRole.TargetStartAtNode, m_ReverseTargetLanes);
+                CollectConnectorLanes(node, pocket, outer, m_ExistingConnectorLanes);
+                Mod.LogDiagnostic($"[SplitTraffic] stage={stage} frame={UnityEngine.Time.frameCount} node={FormatEntity(node)} pocket={FormatEntity(pocket)} outer={FormatEntity(outer)} " +
+                    $"{detail} saved=[{records}] actual=[{FormatConnectorLanes(m_ExistingConnectorLanes)}] " +
+                    $"sources=[{FormatLaneOrder(m_ReverseSourceLanes)}] targets=[{FormatLaneOrder(m_ReverseTargetLanes)}]");
+            }
+            catch (Exception ex)
+            {
+                Mod.LogException(ex, $"[SplitTraffic] snapshot failed stage={stage} node={FormatEntity(node)} pocket={FormatEntity(pocket)}.");
+            }
+        }
+
         private delegate bool TrafficSourceSnapshotPredicate(TrafficSourceSnapshot source);
 
         private delegate bool TrafficGeneratedSnapshotPredicate(

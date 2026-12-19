@@ -215,4 +215,24 @@ $connectors[1] = Connector 11 1 2
 Check ($validator.TryValidate($mappings, 65535, [ref]$existing, [ref]$missing, [ref]$reason) -and
        $existing -eq 2 -and $missing -eq 0) 'Existing keys count once and require no new endpoints or clones'
 
+# An ECS structural change invalidates the split's source buffer. Check the compiled
+# write order without creating a Unity world.
+[void][Reflection.Assembly]::LoadFrom("$env:CSII_MANAGEDPATH\Colossal.Mono.Cecil.dll")
+$module = [Colossal.Mono.Cecil.ModuleDefinition]::ReadModule($mod.Location)
+try {
+    $system = $module.GetType('PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix.SplitLaneConnectionFixSystem')
+    $writer = $system.Methods | Where-Object Name -eq 'WriteTrafficMappings'
+    $calls = @($writer.Body.Instructions | Where-Object { $_.Operand -is [Colossal.Mono.Cecil.MethodReference] } |
+        ForEach-Object { $_.Operand.Name })
+    $create = [Array]::LastIndexOf($calls, 'CreateTrafficModifiedConnectionEntity')
+    $refresh = [Array]::LastIndexOf($calls, 'GetModifiedLaneConnectionsBuffer')
+    $clear = [Array]::IndexOf($calls, 'ClearBuffer')
+    $publish = [Array]::LastIndexOf($calls, 'AddBufferElement')
+    $retire = [Array]::IndexOf($calls, 'AddMarkerIfMissing')
+    Check ($create -ge 0 -and $create -lt $refresh -and $refresh -lt $clear -and $clear -lt $publish -and $publish -lt $retire) `
+        'Split writer reacquires the buffer after owner creation and retires old owners after publication'
+} finally {
+    $module.Dispose()
+}
+
 & "$PSScriptRoot\Localization.ps1" -Mod $mod

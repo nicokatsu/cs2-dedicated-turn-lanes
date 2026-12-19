@@ -8,6 +8,10 @@ Match endpoints with `EdgeLane.m_EdgeDelta`, lane prefab flags, non-master runti
 
 Use `TrafficApi` for reflected component/buffer access, including generic method parameters. Keep runtime caching, world ownership and error handling in the system.
 
+For the outer split, stage the source entries, create the connection owners, then reacquire the node buffer for the entire write. Retire replaced owners afterward. [Unity Entities buffer lifetime](https://docs.unity.cn/Packages/com.unity.entities%401.0/manual/components-buffer-introducing.html) covers structural changes.
+
+With Dev diagnostics enabled, compare `[SplitTraffic]` at write, verification and a fresh hover over the original intersection. Check the saved target edge and lane against current endpoints and generated road connectors. [Traffic 0.2.14 synchronization](https://github.com/krzychu124/Traffic/blob/d5a5800500086d731e9ca568290384a30b284ebf/Code/Systems/LaneConnections/SyncCustomLaneConnectionsSystem.SyncConnectionsJob.cs#L162-L256) remaps targets during road edits.
+
 ## Migration and validation
 
 Traffic 0.2.12.1 can leave first-load migration pending while its query is empty. On an eligible empty center node, create an empty `ModifiedLaneConnections` buffer with `ModifiedConnections` and wait for migration to consume it before persistent writes. A fixed frame delay cannot prove migration ran. [System registration](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Mod.cs) · [migration](https://github.com/krzychu124/Traffic/blob/43f5ee1102865d0eabed2a2a71762ae98341190f/Code/Systems/Serialization/TrafficDataMigrationSystem.cs).
