@@ -218,12 +218,6 @@ namespace PocketTurnLanes.Tool.Traffic
             return GetPropertyValue(property, buffer, new object[] { index }, $"read buffer item index={index}");
         }
 
-        public void ReplaceBufferItem(object buffer, int index, object element)
-        {
-            PropertyInfo property = RequireBufferProperty(buffer, "Item", "replace buffer item");
-            property.SetValue(buffer, element, new object[] { index });
-        }
-
         public void ClearBuffer(object buffer)
         {
             MethodInfo method = RequireBufferMethod(buffer, "Clear", 0, "clear buffer");

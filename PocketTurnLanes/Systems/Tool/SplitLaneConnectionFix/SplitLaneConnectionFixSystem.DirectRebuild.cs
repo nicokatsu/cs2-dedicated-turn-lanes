@@ -19,11 +19,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             RoadDirectionPlan forwardDirection = GetRoadDirectionPlan(request, RoadDirection.Forward);
             RoadDirectionPlan reverseDirection = GetRoadDirectionPlan(request, RoadDirection.Reverse);
             bool rebuildForwardRoad = HasPreparedRoadMappings(forwardDirection);
-            // Rebuilding the entire direction would overwrite protected sources or clone
-            // a connection Traffic deliberately handled without an ordinary node lane.
-            bool rebuildReverseRoad = HasPreparedRoadMappings(reverseDirection) &&
-                                      !(request.ReverseWatch?.Protected.Count > 0) &&
-                                      request.ReverseWatch?.HasSkippedConnection != true;
+            bool rebuildReverseRoad = HasPreparedRoadMappings(reverseDirection);
 
             if (!EntityManager.TryGetBuffer(request.SplitNode, false, out DynamicBuffer<SubLane> subLanes))
             {

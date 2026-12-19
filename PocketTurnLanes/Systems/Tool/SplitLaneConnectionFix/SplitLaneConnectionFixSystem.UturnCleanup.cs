@@ -125,12 +125,6 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             TrafficLoadValidationStats loadValidationStats = TrafficLoadValidationStats.Create();
             foreach (SourceLaneKey sourceKey in staleSourceKeys.OrderBy(key => key.Edge.Index).ThenBy(key => key.LaneIndex))
             {
-                if (sourceKey.Edge == request.PocketEdge &&
-                    request.ReverseWatch?.Protected.Contains(sourceKey.LaneIndex) == true)
-                {
-                    continue;
-                }
-
                 bool copiedTrafficSnapshot = TryAppendExistingTrafficCleanupMappings(
                     trafficApi,
                     request,
