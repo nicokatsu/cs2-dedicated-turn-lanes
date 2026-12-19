@@ -14,8 +14,19 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             bool reverseMatches = VerifyRoadDirection(request, reverseDirection, out string reverseDetail);
 
             int staleUturnCount = CountStaleSplitNodeUturnConnectorLanes(request.SplitNode, request.OuterEdge, request.PocketEdge, out string staleUturnSummary);
+            bool reverseUturn = request.ReverseWatch != null && m_StaleConnectorLanes.Exists(lane =>
+                lane.SourceEdge == request.PocketEdge &&
+                (lane.PathMethods & Game.Pathfind.PathMethod.Road) != 0 &&
+                !request.ReverseWatch.Protected.Contains(lane.SourceLaneIndex) &&
+                TrafficLaneEndpointHelpers.FindOrder(request.ReverseSourceLanes, lane.SourceLaneIndex) >= 0);
+            if (request.ReverseWatch?.Lanes.Count > 0 && !request.ReverseWatch.InitialCheckDone &&
+                (!reverseMatches || reverseUturn))
+            {
+                request.ReverseWatch.PendingInitialCheck = true;
+            }
             bool tolerateRuntimeStaleUturn =
                 request.TrafficWritten &&
+                !reverseUturn &&
                 staleUturnCount > 0;
             bool matches = forwardMatches && reverseMatches && (staleUturnCount == 0 || tolerateRuntimeStaleUturn);
             if (!matches)
@@ -62,8 +73,31 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             CollectConnectorLanes(request.SplitNode, sourceEdge, targetEdge, m_ExistingConnectorLanes);
             ExcludeRestrictedConnectors(request, m_ExistingConnectorLanes);
             HashSet<ConnectionKey> actual = TrafficConnectionKeySets.FromConnectors(m_ExistingConnectorLanes);
+            bool usable = true;
+            if (sourceEdge == request.PocketEdge && request.ReverseWatch != null)
+            {
+                ReverseWatch watch = request.ReverseWatch;
+                expected.RemoveWhere(key => watch.Protected.Contains(key.SourceLaneIndex));
+                actual.RemoveWhere(key => watch.Protected.Contains(key.SourceLaneIndex));
+                watch.HasSkippedConnection = false;
+                ReadSplitConnectors(watch, targetEdge);
+                foreach (ReverseLane lane in watch.Lanes)
+                {
+                    if (TrafficReversePolicy.ExcludeSkippedConnection(lane.Expected, request.ReverseSourceLanes,
+                            request.ReverseTargetLanes, m_ConnectorLanes, expected))
+                    {
+                        watch.HasSkippedConnection = true;
+                    }
+                    else if (lane.UsesDefault || (lane.Written.Connections?.Length == 1 &&
+                             TrafficReversePolicy.IsRoadOnly(lane.Expected.Method)))
+                    {
+                        // Set equality loses duplicate targets and forbidden/unsafe flags.
+                        usable &= TrafficReversePolicy.IsStraight(lane.Expected, m_ConnectorLanes);
+                    }
+                }
+            }
 
-            bool matches = expected.SetEquals(actual);
+            bool matches = usable && expected.SetEquals(actual);
             detail = $"{direction} source={FormatEntity(sourceEdge)} target={FormatEntity(targetEdge)} expected={FormatConnectionSet(expected)} actual={FormatConnectionSet(actual)} connectors={m_ExistingConnectorLanes.Count}";
             return matches;
         }

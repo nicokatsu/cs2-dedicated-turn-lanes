@@ -55,11 +55,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 return true;
             }
 
-            float2 travelDirection = m_ReverseSourceLanes[0].TravelDirection;
-            float2 right = new float2(travelDirection.y, -travelDirection.x);
-            float2 sourceOrigin = TrafficLaneEndpointHelpers.GetAveragePosition(m_ReverseSourceLanes);
-            TrafficLaneEndpointHelpers.AssignLaterals(m_ReverseSourceLanes, sourceOrigin, right);
-            TrafficLaneEndpointHelpers.AssignLaterals(m_ReverseTargetLanes, sourceOrigin, right);
+            OrderReverseEndpoints();
 
             if (request.Mode == RepairMode.BalancedOppositeTarget)
             {
@@ -72,6 +68,15 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             }
 
             return TryPrepareStandardReverseMappings(ref request, outerEdge, out mappingSource, out reason);
+        }
+
+        private void OrderReverseEndpoints()
+        {
+            float2 travelDirection = m_ReverseSourceLanes[0].TravelDirection;
+            float2 right = new float2(travelDirection.y, -travelDirection.x);
+            float2 sourceOrigin = TrafficLaneEndpointHelpers.GetAveragePosition(m_ReverseSourceLanes);
+            TrafficLaneEndpointHelpers.AssignLaterals(m_ReverseSourceLanes, sourceOrigin, right);
+            TrafficLaneEndpointHelpers.AssignLaterals(m_ReverseTargetLanes, sourceOrigin, right);
         }
 
         private bool TryPrepareBalancedReverseMappings(

@@ -45,6 +45,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             request.ReverseTargetLanes = null;
             request.Mappings = null;
             request.ReverseMappings = null;
+            request.ReverseWatch = null;
             request.BranchSourceLaneIndex = -1;
             request.ExtraTargetLaneIndex = -1;
             request.Turn = TurnDirection.Ambiguous;
@@ -157,6 +158,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             public int TrafficWriteFrame;
             public int VerificationAttempts;
             public int StableVerificationFrames;
+            public ReverseWatch ReverseWatch;
             public bool UturnCleanupPending;
             public bool RemoveAfterUturnCleanup;
             public RoadDirectionState ForwardRoadState;

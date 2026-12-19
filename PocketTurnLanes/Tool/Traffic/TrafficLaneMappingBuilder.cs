@@ -238,11 +238,21 @@ namespace PocketTurnLanes.Tool.Traffic
                 return false;
             }
 
+            // Standard reverse endpoints are sorted in the same travel frame. Do not copy
+            // crossed runtime connectors into a new persistent straight-through mapping.
+            bool ordered = true;
+            for (int i = 0; i < sourceLanes.Count; i++)
+            {
+                ordered &= TrafficReversePolicy.HasUniqueRank(sourceLanes, i) &&
+                           TrafficReversePolicy.HasUniqueRank(targetLanes, i) &&
+                           TrafficReversePolicy.IsOrdinaryPair(sourceLanes[i], targetLanes[i]);
+            }
+
             if (!TryAssignTargetsByExistingOrLateral(
                     sourceLanes,
                     targetLanes,
                     existingConnectors,
-                    TargetAssignmentMode.ExistingThenLateralFallback,
+                    ordered ? TargetAssignmentMode.DirectOrder : TargetAssignmentMode.ExistingThenLateralFallback,
                     excludedTargetLaneIndex: -1,
                     "no remaining reverse target",
                     "targetOrder",
@@ -276,7 +286,7 @@ namespace PocketTurnLanes.Tool.Traffic
             }
 
             mappings = result;
-            mappingSource = existingAssignments == sourceLanes.Count
+            mappingSource = ordered ? "reverse-lateral-order" : existingAssignments == sourceLanes.Count
                 ? "reverse-existing-connectors"
                 : existingAssignments > 0
                     ? $"reverse-existing-connectors+fallback({existingAssignments}/{sourceLanes.Count})"

@@ -46,6 +46,8 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
         {
             base.OnCreate();
             m_CityConfigurationSystem = World.GetOrCreateSystemManaged<CityConfigurationSystem>();
+            m_ChangedRoadNodes = ChangedRoadOwners(ComponentType.ReadOnly<Game.Net.Node>());
+            m_ChangedRoadEdges = ChangedRoadOwners(ComponentType.ReadOnly<Game.Net.Edge>());
             m_LaneRefreshOwnerQuery = GetEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<SubLane>() },
@@ -56,6 +58,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
 
         protected override void OnUpdate()
         {
+            ObserveReverseUpdates();
             if (m_Requests.Count == 0)
             {
                 return;
@@ -114,6 +117,18 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 {
                     if (request.TrafficWritten)
                     {
+                        if (request.ReverseWatch?.PendingInitialCheck == true)
+                        {
+                            request.ReverseWatch.PendingInitialCheck = false;
+                            request.ReverseWatch.InitialCheckDone = true;
+                            if (!CheckReverseWatch(request.ReverseWatch, initial: true))
+                            {
+                                Mod.LogEssential($"[ReverseSplit] initial recheck stopped node={FormatEntity(request.SplitNode)} reason=layoutOrOwnershipChanged.");
+                                m_Requests.RemoveAt(i);
+                                continue;
+                            }
+                            request.TrafficWriteFrame = UnityEngine.Time.frameCount;
+                        }
                         m_Requests[i] = request;
                         continue;
                     }
@@ -150,7 +165,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                         continue;
                     }
 
-                    if (!WriteTrafficMappings(trafficApi, request))
+                    if (!WriteTrafficMappings(trafficApi, ref request))
                     {
                         if (request.OuterEdge != Entity.Null)
                         {
@@ -183,6 +198,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
 
         internal void ProcessPostLaneGenerationCleanup()
         {
+            CheckPendingReverseUpdates();
             if (m_Requests.Count == 0)
             {
                 return;
@@ -240,6 +256,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                         request.StableVerificationFrames++;
                         if (request.StableVerificationFrames >= RequiredStableVerificationFrames)
                         {
+                            StartReverseWatch(request);
                             Mod.LogDiagnostic($"[SplitLaneConnectionFix] Completed splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(request.OuterEdge)} pocketEdge={FormatEntity(request.PocketEdge)} mappings={FormatMappings(request.Mappings)} reverseMappings={FormatMappings(request.ReverseMappings)} preservationMappings=forward[{FormatMappings(request.PreservationForwardMappings)}] reverse[{FormatMappings(request.PreservationReverseMappings)}] leftHandTraffic={m_CityConfigurationSystem.leftHandTraffic} verificationAttempts={request.VerificationAttempts} stableFrames={request.StableVerificationFrames}/{RequiredStableVerificationFrames}.");
                             m_Requests.RemoveAt(i);
                             continue;
@@ -251,6 +268,12 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     }
 
                     request.StableVerificationFrames = 0;
+                    if (request.ReverseWatch?.PendingInitialCheck == true)
+                    {
+                        request.VerificationAttempts++;
+                        m_Requests[i] = request;
+                        continue;
+                    }
                     if (!TryRebuildConnectorLanes(ref request, out DirectRebuildStats retryStats))
                     {
                         int deletedUturn = DeleteStaleSplitNodeUturnConnectorLanes(request, request.OuterEdge, $"direct rebuild failed: {retryStats.Reason}");
@@ -369,6 +392,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             TransitionConnectionSnapshot reverseSnapshot = null,
             FarIntersectionTrafficSnapshot farIntersectionSnapshot = null)
         {
+            ForgetReverseWatch(splitNode);
             if (splitNode == Entity.Null || pocketEdge == Entity.Null)
             {
                 Mod.LogDiagnostic($"[SplitLaneConnectionFix] Queue skipped: invalid splitNode={FormatEntity(splitNode)} pocketEdge={FormatEntity(pocketEdge)} original={FormatEntity(originalEdge)} mode={mode} farIntersection={FormatEntity(farIntersectionNode)}.");

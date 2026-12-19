@@ -9,7 +9,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
 {
     public partial class SplitLaneConnectionFixSystem
     {
-        private bool WriteTrafficMappings(TrafficApi trafficApi, Request request)
+        private bool WriteTrafficMappings(TrafficApi trafficApi, ref Request request)
         {
             string trafficWriteOrder = GetTrafficWriteOrder(request.Mode);
             bool farRestoreSucceeded = true;
@@ -100,6 +100,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 return false;
             }
 
+            request.ReverseWatch = PrepareReverseWatch(trafficApi, request, modifiedBuffer);
             TrafficMappingPlan plan = BuildUnifiedTrafficMappingPlan(trafficApi, request, validRoadMappings, modifiedBuffer);
             if (plan.BySource.Count == 0)
             {
@@ -109,7 +110,8 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 }
 
                 Mod.LogDiagnostic($"[SplitLaneConnectionFix] Unified Traffic mapping plan has no writable sources splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(request.OuterEdge)} pocketEdge={FormatEntity(request.PocketEdge)} trafficWriteOrder={trafficWriteOrder} farRestoreSucceeded={farRestoreSucceeded} farRestoreDetail=({farRestoreDetail}) centerRewriteWritten={centerRewriteWritten} centerRewriteWriteSucceeded={centerRewriteWriteSucceeded} centerRewriteSources={centerPlan.BySource.Count} forwardRoadState={request.ForwardRoadState} forwardSkipReason={request.ForwardRoadSkipReason} reverseRoadState={request.ReverseRoadState} reverseSkipReason={request.ReverseRoadSkipReason} roadMappings={FormatMappings(validRoadMappings)} preservationMappings=forward[{FormatMappings(request.PreservationForwardMappings)}] reverse[{FormatMappings(request.PreservationReverseMappings)}] preservationSkippedReason={request.PreservationSkippedReason}.");
-                return false;
+                return request.ReverseWatch != null &&
+                       (request.ReverseWatch.Protected.Count > 0 || request.ReverseWatch.Lanes.Exists(l => l.UsesDefault));
             }
 
             if (!TrySanitizeTrafficMappingDictionaryForLoad(
@@ -274,6 +276,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             }
 
             trafficApi.EnsureModifiedConnectionsTag(EntityManager, request.SplitNode);
+            CaptureReverseWrites(request.ReverseWatch);
             if (centerRewriteWritten)
             {
                 MarkCenterForLaneRebuild(request.IntersectionNode);
@@ -355,6 +358,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
             AddRuntimeOuterPreservationMappingsToPlan(request, plan);
             CollectLogicalUturnSuppressionSourcesForPlan(request, plan);
             CopyTrafficSnapshotOuterPreservationOverlayToPlan(trafficApi, request, modifiedBuffer, plan);
+            ApplyReversePolicy(request.ReverseWatch, plan);
             plan.AuditStats = TrafficMappingPlanAudit.AuditAndNormalize(
                 plan.BySource,
                 TrafficMappingPlanAudit.OuterSuppressSplitPairUturns,
