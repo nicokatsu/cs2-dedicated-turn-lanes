@@ -4,17 +4,64 @@ using System.Linq;
 using Colossal.Entities;
 using Game.Common;
 using Game.Net;
+using Game.Notifications;
 using PocketTurnLanes.Tool.Traffic;
+using Unity.Collections;
 using Unity.Entities;
 
 namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
 {
     public partial class SplitLaneConnectionFixSystem
     {
+        // Two-edge splits cannot be hovered as intersections. Sample lane icons once on tool entry.
+        [System.Diagnostics.Conditional("DEBUG"), System.Diagnostics.Conditional("DEDICATED_TURN_LANES_DEV")]
+        internal void LogLaneWarnings()
+        {
+            if (!Diagnostics.ModLogger.DiagnosticLoggingEnabled)
+            {
+                return;
+            }
+
+            try
+            {
+                using (var query = EntityManager.CreateEntityQuery(
+                    ComponentType.ReadOnly<IconElement>(), ComponentType.ReadOnly<EdgeLane>(),
+                    ComponentType.ReadOnly<CarLane>(), ComponentType.ReadOnly<Lane>(), ComponentType.ReadOnly<Owner>(),
+                    ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Game.Tools.Temp>()))
+                using (var lanes = query.ToEntityArray(Allocator.Temp))
+                {
+                    Mod.LogDiagnostic($"[SplitTraffic] toolEntry lanesWithIcons={lanes.Length} sampleLimit=16.");
+                    var sampled = new HashSet<Entity>();
+                    foreach (Entity lane in lanes)
+                    {
+                        Entity road = EntityManager.GetComponentData<Owner>(lane).m_Owner;
+                        if (!EntityManager.TryGetComponent(road, out Edge edge) || !sampled.Add(road))
+                        {
+                            continue;
+                        }
+
+                        Lane path = EntityManager.GetComponentData<Lane>(lane);
+                        Mod.LogDiagnostic($"[SplitTraffic] laneIcon lane={FormatEntity(lane)} edge={FormatEntity(road)} start={FormatEntity(edge.m_Start)} end={FormatEntity(edge.m_End)} " +
+                            $"laneIndices={path.m_StartNode.GetLaneIndex() & 255}/{path.m_MiddleNode.GetLaneIndex() & 255}/{path.m_EndNode.GetLaneIndex() & 255}.");
+                        LogSplitTraffic(edge.m_Start, road, "laneIcon");
+                        LogSplitTraffic(edge.m_End, road, "laneIcon");
+                        if (sampled.Count >= 16)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Mod.LogException(ex, "[SplitTraffic] lane icon snapshot failed.");
+            }
+        }
+
         [System.Diagnostics.Conditional("DEBUG"), System.Diagnostics.Conditional("DEDICATED_TURN_LANES_DEV")]
         internal void LogSplitTraffic(Entity node, Entity pocket, string stage)
         {
-            if (!Diagnostics.ModLogger.DiagnosticLoggingEnabled || m_TrafficApi == null)
+            if (!Diagnostics.ModLogger.DiagnosticLoggingEnabled)
             {
                 return;
             }
@@ -28,19 +75,41 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                 }
 
                 Entity outer = edges[0].m_Edge == pocket ? edges[1].m_Edge : edges[0].m_Edge;
+                TrafficApi api = m_TrafficApi;
+                if (api == null && !TrafficApi.TryCreate(out api, out string error))
+                {
+                    Mod.LogDiagnostic($"[SplitTraffic] stage={stage} node={FormatEntity(node)} Traffic unavailable reason={error}.");
+                    return;
+                }
+
                 var saved = new List<TrafficSourceSnapshot>();
-                TryReadTrafficSourceSnapshots(m_TrafficApi, node, s => s.SourceEdge == pocket, null, saved, out _, out string detail);
+                TryReadTrafficSourceSnapshots(api, node, null, null, saved, out _, out string detail);
                 string records = string.Join(", ", saved.Select(s =>
-                    $"{s.SourceLaneIndex}@{FormatEntity(s.ModifiedConnectionEntity)}=" +
+                    $"{FormatEntity(s.SourceEdge)}:{s.SourceLaneIndex}@{FormatEntity(s.ModifiedConnectionEntity)}=" +
                     (!s.HasGeneratedBuffer ? "missingBuffer" : s.Connections.Length == 0 ? "empty" :
                         string.Join("+", s.Connections.Select(c => $"{FormatEntity(c.TargetEdge)}:{c.TargetLaneIndex}[{c.Method}]")))));
 
                 CollectEdgeCarLaneEndpoints(pocket, node, EndpointRole.SourceEndAtNode, m_ReverseSourceLanes);
                 CollectEdgeCarLaneEndpoints(outer, node, EndpointRole.TargetStartAtNode, m_ReverseTargetLanes);
-                CollectConnectorLanes(node, pocket, outer, m_ExistingConnectorLanes);
-                Mod.LogDiagnostic($"[SplitTraffic] stage={stage} frame={UnityEngine.Time.frameCount} node={FormatEntity(node)} pocket={FormatEntity(pocket)} outer={FormatEntity(outer)} " +
+                m_ExistingConnectorLanes.Clear();
+                if (EntityManager.TryGetBuffer(node, true, out DynamicBuffer<SubLane> lanes))
+                {
+                    CollectSplitNodeConnectorLanes(node, outer, pocket, lanes, m_ExistingConnectorLanes);
+                    m_ExistingConnectorLanes.RemoveAll(c => (c.PathMethods & Game.Pathfind.PathMethod.Road) == 0);
+                }
+                Mod.LogDiagnostic($"[SplitTraffic] stage={stage} frame={UnityEngine.Time.frameCount} node={FormatEntity(node)} from={FormatEntity(pocket)} to={FormatEntity(outer)} " +
                     $"{detail} saved=[{records}] actual=[{FormatConnectorLanes(m_ExistingConnectorLanes)}] " +
                     $"sources=[{FormatLaneOrder(m_ReverseSourceLanes)}] targets=[{FormatLaneOrder(m_ReverseTargetLanes)}]");
+
+                // A second widening can replace the shared road after the first split was verified.
+                if (stage == "verified" && EntityManager.TryGetComponent(outer, out Edge shared))
+                {
+                    Entity far = shared.m_Start == node ? shared.m_End : shared.m_Start;
+                    if (EntityManager.TryGetBuffer(far, true, out DynamicBuffer<ConnectedEdge> pair) && pair.Length == 2)
+                    {
+                        LogSplitTraffic(far, pair[0].m_Edge == outer ? pair[1].m_Edge : pair[0].m_Edge, "adjacent");
+                    }
+                }
             }
             catch (Exception ex)
             {

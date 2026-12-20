@@ -10,7 +10,7 @@ Use `TrafficApi` for reflected component/buffer access, including generic method
 
 For the outer split, stage the source entries, create the connection owners, then reacquire the node buffer for the entire write. Retire replaced owners afterward. [Unity Entities buffer lifetime](https://docs.unity.cn/Packages/com.unity.entities%401.0/manual/components-buffer-introducing.html) covers structural changes.
 
-With Dev diagnostics enabled, compare `[SplitTraffic]` at write, verification and a fresh hover over the original intersection. Check the saved target edge and lane against current endpoints and generated road connectors. [Traffic 0.2.14 synchronization](https://github.com/krzychu124/Traffic/blob/d5a5800500086d731e9ca568290384a30b284ebf/Code/Systems/LaneConnections/SyncCustomLaneConnectionsSystem.SyncConnectionsJob.cs#L162-L256) remaps targets during road edits.
+With Dev diagnostics enabled, compare `[SplitTraffic]` at write, verification, verification of a neighboring split (`adjacent`) and a fresh hover over the original intersection. A two-edge split cannot trigger intersection hover. Reopening the tool samples up to 16 roads with car lane icons once (`laneIcon`). Both directions appear in `saved` and `actual`. Compare targets against the live edges and endpoints. [Traffic 0.2.14.1 synchronization](https://github.com/krzychu124/Traffic/blob/e44936afb861608e2309ef93afe6cfb171b3dfff/Code/Systems/LaneConnections/SyncCustomLaneConnectionsSystem.SyncConnectionsJob.cs#L162-L256) remaps targets during road edits.
 
 ## Migration and validation
 
