@@ -198,6 +198,10 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
                 {
                     string nodeSide = edge.m_Start == nodeEntity ? "start" : edge.m_End == nodeEntity ? "end" : "unknown";
                     builder.Append($" nodeSide={nodeSide}");
+                    if (reason == "hover")
+                    {
+                        m_SplitLaneConnectionFixSystem?.LogSplitTraffic(edge.m_Start == nodeEntity ? edge.m_End : edge.m_Start, edgeEntity, reason);
+                    }
                 }
 
                 builder.Append(" prefab=");

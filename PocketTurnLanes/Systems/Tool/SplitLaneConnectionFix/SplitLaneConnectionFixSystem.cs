@@ -165,6 +165,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                     }
 
                     request.TrafficWritten = true;
+                    LogSplitTraffic(request.SplitNode, request.PocketEdge, "written");
                     request.TrafficWriteFrame = UnityEngine.Time.frameCount;
                     request.StableVerificationFrames = 0;
                     Mod.LogDiagnostic(FormatUnifiedTrafficLaneMappingWritten(
@@ -240,6 +241,7 @@ namespace PocketTurnLanes.Systems.Tool.SplitLaneConnectionFix
                         request.StableVerificationFrames++;
                         if (request.StableVerificationFrames >= RequiredStableVerificationFrames)
                         {
+                            LogSplitTraffic(request.SplitNode, request.PocketEdge, "verified");
                             Mod.LogDiagnostic($"[SplitLaneConnectionFix] Completed splitNode={FormatEntity(request.SplitNode)} outerEdge={FormatEntity(request.OuterEdge)} pocketEdge={FormatEntity(request.PocketEdge)} mappings={FormatMappings(request.Mappings)} reverseMappings={FormatMappings(request.ReverseMappings)} preservationMappings=forward[{FormatMappings(request.PreservationForwardMappings)}] reverse[{FormatMappings(request.PreservationReverseMappings)}] leftHandTraffic={m_CityConfigurationSystem.leftHandTraffic} verificationAttempts={request.VerificationAttempts} stableFrames={request.StableVerificationFrames}/{RequiredStableVerificationFrames}.");
                             m_Requests.RemoveAt(i);
                             continue;

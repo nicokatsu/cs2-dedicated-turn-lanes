@@ -68,6 +68,7 @@ namespace PocketTurnLanes.Systems.Tool.IntersectionTool
             {
                 SetVanillaMutationSystemsEnabled(false);
                 Mod.LogEssential("[IntersectionTool] Enabled.");
+                m_SplitLaneConnectionFixSystem?.LogLaneWarnings();
             }
         }
 
